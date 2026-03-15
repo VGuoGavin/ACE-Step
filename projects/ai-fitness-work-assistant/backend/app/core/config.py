@@ -1,5 +1,6 @@
-from pydantic import BaseModel
 import os
+
+from pydantic import BaseModel
 
 
 class Settings(BaseModel):
@@ -10,7 +11,19 @@ class Settings(BaseModel):
     )
     redis_url: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     jwt_secret: str = os.getenv("JWT_SECRET", "change-me")
-    music_provider: str = os.getenv("MUSIC_PROVIDER", "replicate")
+
+    # Password hashing policy
+    password_scheme: str = os.getenv("PASSWORD_SCHEME", "argon2")
+
+    # Music provider config
+    music_provider: str = os.getenv("MUSIC_PROVIDER", "mock")
+    fal_api_key: str | None = os.getenv("FAL_API_KEY")
+    fal_model: str = os.getenv("FAL_MODEL", "fal-ai/musicgen")
+    replicate_api_token: str | None = os.getenv("REPLICATE_API_TOKEN")
+    replicate_model: str = os.getenv("REPLICATE_MODEL", "meta/musicgen")
+
+    # Optional PostGIS mode for migrations
+    enable_postgis: bool = os.getenv("ENABLE_POSTGIS", "false").lower() == "true"
 
 
 settings = Settings()

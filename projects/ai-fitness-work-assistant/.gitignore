@@ -1,3 +1,11 @@
 .env
+*.log
 __pycache__/
 *.pyc
+backend/.venv/
+backend/.pytest_cache/
+backend/.ruff_cache/
+backend/htmlcov/
+mobile_app/.dart_tool/
+mobile_app/build/
+mobile_app/.packages

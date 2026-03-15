@@ -1,22 +1,25 @@
 from datetime import datetime
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Header
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.security import (
-    hash_password,
-    verify_password,
     create_access_token,
     decode_access_token,
+    hash_password,
+    needs_rehash,
+    verify_password,
 )
-from app.models.user import User
 from app.models.activity import Activity
 from app.models.music_task import MusicTask
-from app.schemas.auth import RegisterRequest, LoginRequest, AuthResponse
+from app.models.user import User
 from app.schemas.activity import ActivityStartRequest, ActivityStopRequest, MusicGenerateRequest
+from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest
 from app.services.music import generate_music_task
+from app.services.music_providers.factory import get_music_provider
 
 router = APIRouter()
 
@@ -69,6 +72,10 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="invalid credentials")
 
+    if needs_rehash(user.password_hash):
+        user.password_hash = hash_password(payload.password)
+        db.commit()
+
     token = create_access_token(subject=user.id)
     return AuthResponse(access_token=token, user_id=user.id)
 
@@ -87,6 +94,8 @@ def start_activity(
         user_id=current_user.id,
         activity_type=payload.activity_type,
         started_at=datetime.utcnow(),
+        latitude=payload.latitude,
+        longitude=payload.longitude,
     )
     db.add(activity)
     db.commit()
@@ -112,7 +121,7 @@ def stop_activity(
     activity.duration_seconds = payload.duration_seconds
     activity.distance_km = payload.distance_km or 0
     activity.ended_at = datetime.utcnow()
-    activity.summary = "MVP summary: consistent effort. Keep focus and recovery balanced."
+    activity.summary = "Consistent effort detected. Keep focus and recovery balanced."
     db.commit()
 
     return {
@@ -120,6 +129,44 @@ def stop_activity(
         "duration_seconds": activity.duration_seconds,
         "distance_km": activity.distance_km,
         "summary": activity.summary,
+    }
+
+
+@router.get("/activities/history")
+def activities_history(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    activity_type: str | None = None,
+):
+    query = db.query(Activity).filter(Activity.user_id == current_user.id)
+    if activity_type:
+        query = query.filter(Activity.activity_type == activity_type)
+
+    total = query.count()
+    items = (
+        query.order_by(desc(Activity.started_at))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+    return {
+        "items": [
+            {
+                "id": item.id,
+                "activity_type": item.activity_type,
+                "started_at": item.started_at,
+                "ended_at": item.ended_at,
+                "duration_seconds": item.duration_seconds,
+                "distance_km": item.distance_km,
+                "summary": item.summary,
+            }
+            for item in items
+        ],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
     }
 
 
@@ -136,8 +183,15 @@ def generate_music(
         f"mode={payload.mode}, mood={payload.mood}, instrumental={payload.instrumental}, "
         f"bpm={payload.bpm}, duration={payload.duration_seconds}s"
     )
+    provider = get_music_provider()
     task_id = str(uuid4())
-    task = MusicTask(id=task_id, user_id=current_user.id, prompt=prompt, status="queued")
+    task = MusicTask(
+        id=task_id,
+        user_id=current_user.id,
+        prompt=prompt,
+        provider=provider.name,
+        status="queued",
+    )
     db.add(task)
     db.commit()
 
@@ -146,7 +200,47 @@ def generate_music(
     return {
         "task_id": task_id,
         "prompt": prompt,
+        "provider": provider.name,
         "status": "queued",
+    }
+
+
+@router.get("/music/history")
+def music_tasks_history(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    status: str | None = None,
+):
+    query = db.query(MusicTask).filter(MusicTask.user_id == current_user.id)
+    if status:
+        query = query.filter(MusicTask.status == status)
+
+    total = query.count()
+    items = (
+        query.order_by(desc(MusicTask.created_at))
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+        .all()
+    )
+
+    return {
+        "items": [
+            {
+                "id": item.id,
+                "status": item.status,
+                "prompt": item.prompt,
+                "provider": item.provider,
+                "stream_url": item.stream_url,
+                "created_at": item.created_at,
+                "completed_at": item.completed_at,
+            }
+            for item in items
+        ],
+        "page": page,
+        "page_size": page_size,
+        "total": total,
     }
 
 
@@ -163,6 +257,8 @@ def music_task_status(
     return {
         "task_id": task.id,
         "status": task.status,
+        "provider": task.provider,
         "stream_url": task.stream_url,
+        "error_message": task.error_message,
         "prompt": task.prompt,
     }
