@@ -19,11 +19,14 @@ docker-compose up -d --build
 # http://localhost:8000/docs
 ```
 
-## API Endpoints (MVP stubs)
+## API Endpoints (MVP wired)
 - `GET /health`
-- `POST /activities/start`
-- `POST /activities/stop`
-- `POST /music/generate`
+- `POST /auth/register`
+- `POST /auth/login`
+- `POST /activities/start` (Bearer token)
+- `POST /activities/stop` (Bearer token)
+- `POST /music/generate` (Bearer token, async queue)
+- `GET /music/tasks/{task_id}` (Bearer token)
 
 ## Local host services (installed)
 - PostgreSQL 16: `brew services start postgresql@16`
@@ -37,9 +40,15 @@ flutter pub get
 flutter run -d macos
 ```
 
+## Implemented in Phase 2
+1. JWT auth + user model (`/auth/register`, `/auth/login`).
+2. SQLAlchemy models for users, activities, music tasks.
+3. Celery worker + Redis queue for music generation task flow.
+4. Flutter MVP UI with Login + Dashboard actions wired to backend.
+
 ## Next Build Steps
-1. Add real auth (Supabase or JWT).
-2. Add SQLAlchemy models + Alembic migrations.
-3. Add async music generation worker (Celery) + provider adapters (fal.ai/Replicate).
-4. Add activity summary generation with OpenAI/Groq.
-5. Implement Flutter pages: Login / Mode Selector / Tracking / History / Music.
+1. Replace demo password hashing with production auth stack (Supabase Auth or Argon2).
+2. Add Alembic migrations and PostGIS schema for route/track geometry.
+3. Connect real music provider adapter (fal.ai/Replicate/ACE-Step).
+4. Add history page and charts in Flutter.
+5. Add test suite + CI.

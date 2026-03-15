@@ -1,121 +1,192 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
-  runApp(const MyApp());
+  runApp(const AfwaApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class AfwaApp extends StatelessWidget {
+  const AfwaApp({super.key});
 
-  // This widget is the root of your application.
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      title: 'AFWA MVP',
+      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue)),
+      home: const LoginPage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
+class ApiClient {
+  static const String baseUrl = 'http://localhost:8000';
 
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
+  Future<Map<String, dynamic>> register(String email, String password) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'password': password}),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
 
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
+  Future<Map<String, dynamic>> startActivity(String token, String userId, String type) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/activities/start'),
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+      body: jsonEncode({'user_id': userId, 'activity_type': type}),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
 
-  final String title;
+  Future<Map<String, dynamic>> stopActivity(
+    String token,
+    String activityId,
+    int seconds,
+    double distance,
+  ) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/activities/stop'),
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+      body: jsonEncode({
+        'activity_id': activityId,
+        'duration_seconds': seconds,
+        'distance_km': distance,
+      }),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
 
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  Future<Map<String, dynamic>> generateMusic(String token, String userId, String mode, String mood) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/music/generate'),
+      headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer $token'},
+      body: jsonEncode({'user_id': userId, 'mode': mode, 'mood': mood}),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    return jsonDecode(res.body) as Map<String, dynamic>;
+  }
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
 
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final _email = TextEditingController(text: 'rookie@example.com');
+  final _password = TextEditingController(text: '12345678');
+  final _api = ApiClient();
+  String _status = '';
+
+  Future<void> _registerAndEnter() async {
+    try {
+      final auth = await _api.register(_email.text.trim(), _password.text.trim());
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => DashboardPage(
+            token: auth['access_token'] as String,
+            userId: auth['user_id'] as String,
+          ),
+        ),
+      );
+    } catch (e) {
+      setState(() => _status = 'Register failed: $e');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
+      appBar: AppBar(title: const Text('AFWA Login (MVP)')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
           children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
+            TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email')),
+            TextField(
+              controller: _password,
+              decoration: const InputDecoration(labelText: 'Password'),
+              obscureText: true,
             ),
+            const SizedBox(height: 12),
+            ElevatedButton(onPressed: _registerAndEnter, child: const Text('Register & Continue')),
+            const SizedBox(height: 12),
+            Text(_status, style: const TextStyle(color: Colors.red)),
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+    );
+  }
+}
+
+class DashboardPage extends StatefulWidget {
+  final String token;
+  final String userId;
+
+  const DashboardPage({super.key, required this.token, required this.userId});
+
+  @override
+  State<DashboardPage> createState() => _DashboardPageState();
+}
+
+class _DashboardPageState extends State<DashboardPage> {
+  final _api = ApiClient();
+  String? _activityId;
+  String _result = 'Ready';
+
+  Future<void> _start(String type) async {
+    final res = await _api.startActivity(widget.token, widget.userId, type);
+    setState(() {
+      _activityId = res['activity_id'] as String;
+      _result = 'Started: ${res['activity_type']}';
+    });
+  }
+
+  Future<void> _stop() async {
+    if (_activityId == null) return;
+    final res = await _api.stopActivity(widget.token, _activityId!, 1800, 3.2);
+    setState(() => _result = 'Summary: ${res['summary']}');
+  }
+
+  Future<void> _music() async {
+    final res = await _api.generateMusic(widget.token, widget.userId, 'working', 'focused');
+    setState(() => _result = 'Music task queued: ${res['task_id']}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('AFWA Dashboard')),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Modes', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            Wrap(
+              spacing: 8,
+              children: [
+                ElevatedButton(onPressed: () => _start('running'), child: const Text('Start Running')),
+                ElevatedButton(onPressed: () => _start('reading'), child: const Text('Start Reading')),
+                ElevatedButton(onPressed: () => _start('working'), child: const Text('Start Working')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton(onPressed: _stop, child: const Text('Stop Activity + Summary')),
+            const SizedBox(height: 8),
+            ElevatedButton(onPressed: _music, child: const Text('Generate Focus Music')),
+            const SizedBox(height: 16),
+            Text(_result),
+          ],
+        ),
       ),
     );
   }

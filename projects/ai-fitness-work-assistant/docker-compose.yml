@@ -12,6 +12,18 @@ services:
     volumes:
       - ./backend/app:/app/app
 
+  worker:
+    build: ./backend
+    container_name: afwa-worker
+    env_file:
+      - .env
+    command: ["celery", "-A", "app.services.music.celery_app", "worker", "--loglevel=info"]
+    depends_on:
+      - postgres
+      - redis
+    volumes:
+      - ./backend/app:/app/app
+
   postgres:
     image: postgres:16
     container_name: afwa-postgres
