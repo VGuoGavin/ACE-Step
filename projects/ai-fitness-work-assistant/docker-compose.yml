@@ -1,29 +1,4 @@
 services:
-  api:
-    build: ./backend
-    container_name: afwa-api
-    env_file:
-      - .env
-    ports:
-      - "8000:8000"
-    depends_on:
-      - postgres
-      - redis
-    volumes:
-      - ./backend/app:/app/app
-
-  worker:
-    build: ./backend
-    container_name: afwa-worker
-    env_file:
-      - .env
-    command: ["celery", "-A", "app.services.music.celery_app", "worker", "--loglevel=info"]
-    depends_on:
-      - postgres
-      - redis
-    volumes:
-      - ./backend/app:/app/app
-
   postgres:
     image: postgres:16
     container_name: afwa-postgres
@@ -35,12 +10,61 @@ services:
       - "5432:5432"
     volumes:
       - afwa_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d afwa"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     container_name: afwa-redis
     ports:
       - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ./backend
+    container_name: afwa-api
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: ./backend
+    container_name: afwa-worker
+    env_file:
+      - .env
+    command: ["celery", "-A", "app.services.music.celery_app", "worker", "--loglevel=info"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/alembic:/app/alembic
+      - ./backend/alembic.ini:/app/alembic.ini
+    restart: unless-stopped
 
 volumes:
   afwa_pg:

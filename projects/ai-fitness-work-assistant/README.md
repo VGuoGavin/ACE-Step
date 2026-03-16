@@ -1,70 +1,82 @@
-# AI Fitness + Work Assistant (Phase 3+)
+# AI Fitness + Work Assistant
 
-## What’s included
+A production-minded starter for an AI fitness + work assistant:
 - **Backend:** FastAPI + SQLAlchemy + Alembic + Celery
-- **DB:** PostgreSQL (optional PostGIS migration path)
-- **Queue:** Redis
-- **Mobile:** Flutter (macOS runnable) with simple state management and history screen
+- **Infra:** PostgreSQL + Redis (Dockerized)
+- **Mobile:** Flutter client
 
-## Key architecture updates
-1. **DB migrations with Alembic** (`backend/alembic/`)
-   - Initial revision: `20260316_0001`
-   - Optional PostGIS extension attempt with plain-Postgres fallback.
-2. **Production-grade password hashing**
-   - `passlib` with Argon2/Bcrypt support.
-   - Legacy SHA256 (`jwt_secret + password`) verification retained for backward compatibility on login; successful login auto-rehashes to Argon2/Bcrypt.
-3. **Timeline/history APIs**
-   - `GET /activities/history?page=&page_size=&activity_type=`
-   - `GET /music/history?page=&page_size=&status=`
-4. **Music provider adapter interface**
-   - Providers: `mock`, `fal` (stub), `replicate` (stub)
-   - Selected by `MUSIC_PROVIDER` env var.
-5. **Flutter app restructuring**
-   - `models/`, `services/`, `state/`, `screens/`
-   - Added history screen consuming backend APIs.
+---
 
-## Runbook (one-command style)
+## Project structure
+
+```text
+ai-fitness-work-assistant/
+├─ backend/                 # FastAPI app + migrations + tests
+├─ mobile_app/              # Flutter app
+├─ docker-compose.yml       # Full local environment
+├─ .env.example             # Environment template
+├─ .gitignore
+└─ Makefile
+```
+
+---
+
+## Quick start (Docker-first)
+
 ```bash
 cd ~/.openclaw/workspace/projects/ai-fitness-work-assistant
 cp .env.example .env
 
-docker-compose up -d --build
-# if fresh DB:
-# docker-compose exec -T api alembic upgrade head
-# if existing Phase-2 DB already has tables:
-# docker-compose exec -T api alembic stamp head
+# Build & start all services
+docker compose up -d --build
 
+# For fresh DB
+docker compose exec -T api alembic upgrade head
+
+# Smoke test
 bash backend/scripts/smoke_test.sh
 ```
 
-## Useful make targets
+API should be available at `http://localhost:8000`.
+
+---
+
+## Useful commands
+
 ```bash
-make up            # docker-compose up -d --build
-make migrate       # alembic upgrade head (local backend env)
+make up            # docker compose up -d --build
+make down          # docker compose down
+make migrate       # alembic upgrade head
 make backend-test  # pytest
-make lint          # ruff
-make smoke         # curl/python smoke script
+make lint          # ruff check
+make smoke         # smoke test script
 ```
 
-## API surface
-- `GET /health`
-- `POST /auth/register`
-- `POST /auth/login`
-- `POST /activities/start`
-- `POST /activities/stop`
-- `GET /activities/history`
-- `POST /music/generate`
-- `GET /music/history`
-- `GET /music/tasks/{task_id}`
+---
 
-## Flutter (macOS)
+## Docker services
+
+- `api` — FastAPI service
+- `worker` — Celery worker
+- `postgres` — PostgreSQL 16 (with healthcheck)
+- `redis` — Redis 7 (with healthcheck)
+
+Both `api` and `worker` wait for healthy `postgres` and `redis` before startup.
+
+---
+
+## Flutter app
+
 ```bash
 cd mobile_app
 flutter pub get
 flutter run -d macos
 ```
 
-## Security / secrets
-- `.env` ignored by git
-- `.env.example` contains placeholders only
-- Do not commit provider API keys
+---
+
+## Security notes
+
+- Keep secrets in `.env` only
+- Never commit API keys or tokens
+- `.env.example` is safe template only
