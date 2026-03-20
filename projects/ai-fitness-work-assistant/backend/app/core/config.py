@@ -25,5 +25,17 @@ class Settings(BaseModel):
     # Optional PostGIS mode for migrations
     enable_postgis: bool = os.getenv("ENABLE_POSTGIS", "false").lower() == "true"
 
+    # CORS
+    cors_allow_origins_raw: str = os.getenv("CORS_ALLOW_ORIGINS", "*")
+
+    @property
+    def cors_allow_origins(self) -> list[str]:
+        raw = self.cors_allow_origins_raw.strip()
+        if not raw:
+            return ["*"]
+        if raw == "*":
+            return ["*"]
+        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
 
 settings = Settings()
