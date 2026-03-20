@@ -13,8 +13,22 @@ class AppState extends ChangeNotifier {
   List<ActivityHistoryItem> activityHistory = const [];
   List<MusicTaskHistoryItem> musicHistory = const [];
 
-  Future<void> register(String email, String password) async {
-    session = await _api.register(email, password);
+  Future<void> register(String email, String password, {String? displayName}) async {
+    session = await _api.register(email, password, displayName: displayName);
+    notifyListeners();
+  }
+
+  Future<void> login(String email, String password) async {
+    session = await _api.login(email, password);
+    notifyListeners();
+  }
+
+  void logout() {
+    session = null;
+    currentActivityId = null;
+    status = 'Signed out';
+    activityHistory = const [];
+    musicHistory = const [];
     notifyListeners();
   }
 

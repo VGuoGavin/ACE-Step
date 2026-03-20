@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import 'screens/dashboard_screen.dart';
-import 'screens/login_screen.dart';
+import 'screens/auth_screen.dart';
+import 'screens/main_shell_screen.dart';
 import 'state/app_state.dart';
 
 void main() {
@@ -37,8 +37,11 @@ class _AfwaAppState extends State<AfwaApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AFWA',
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.blue)),
-      home: state.session == null ? LoginScreen(state: state) : DashboardScreen(state: state),
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.pinkAccent),
+        useMaterial3: true,
+      ),
+      home: state.session == null ? AuthScreen(state: state) : MainShellScreen(state: state),
     );
   }
 }

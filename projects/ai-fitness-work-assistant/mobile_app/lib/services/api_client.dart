@@ -6,11 +6,22 @@ import '../models/auth_session.dart';
 import '../models/history_item.dart';
 
 class ApiClient {
-  static const String baseUrl = String.fromEnvironment('AFWA_API', defaultValue: 'http://localhost:8000');
+  static const String baseUrl = String.fromEnvironment('AFWA_API', defaultValue: 'http://127.0.0.1:8000');
 
-  Future<AuthSession> register(String email, String password) async {
+  Future<AuthSession> register(String email, String password, {String? displayName}) async {
     final res = await http.post(
       Uri.parse('$baseUrl/auth/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'email': email, 'password': password, 'display_name': displayName}),
+    );
+    if (res.statusCode >= 400) throw Exception(res.body);
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    return AuthSession(accessToken: body['access_token'] as String, userId: body['user_id'] as String);
+  }
+
+  Future<AuthSession> login(String email, String password) async {
+    final res = await http.post(
+      Uri.parse('$baseUrl/auth/login'),
       headers: {'Content-Type': 'application/json'},
       body: jsonEncode({'email': email, 'password': password}),
     );
