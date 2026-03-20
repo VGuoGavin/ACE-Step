@@ -9,7 +9,8 @@ class HistoryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('History')),
+      backgroundColor: const Color(0xFF111017),
+      appBar: AppBar(backgroundColor: Colors.transparent, title: const Text('Library')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

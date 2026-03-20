@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'screens/auth_screen.dart';
 import 'screens/main_shell_screen.dart';
+import 'screens/splash_screen.dart';
 import 'state/app_state.dart';
 
 void main() {
@@ -17,6 +18,7 @@ class AfwaApp extends StatefulWidget {
 
 class _AfwaAppState extends State<AfwaApp> {
   final AppState state = AppState();
+  bool showSplash = true;
 
   @override
   void initState() {
@@ -38,10 +40,14 @@ class _AfwaAppState extends State<AfwaApp> {
     return MaterialApp(
       title: 'AFWA',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.pinkAccent),
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: const Color(0xFF111017),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.pinkAccent, brightness: Brightness.dark),
         useMaterial3: true,
       ),
-      home: state.session == null ? AuthScreen(state: state) : MainShellScreen(state: state),
+      home: showSplash
+          ? SplashScreen(onDone: () => setState(() => showSplash = false))
+          : (state.session == null ? AuthScreen(state: state) : MainShellScreen(state: state)),
     );
   }
 }
