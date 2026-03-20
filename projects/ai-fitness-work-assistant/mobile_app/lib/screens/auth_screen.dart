@@ -28,6 +28,7 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFF111017),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -38,9 +39,9 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 24),
-                  Text('Welcome back', style: Theme.of(context).textTheme.headlineMedium),
+                  Text('Welcome back', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
-                  Text('AFWA • Focus like a pro', style: Theme.of(context).textTheme.bodyMedium),
+                  Text('AFWA • Focus like a pro', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
                   const SizedBox(height: 24),
                   TabBar(controller: _tabs, tabs: const [Tab(text: 'Log In'), Tab(text: 'Sign Up')]),
                   const SizedBox(height: 12),
