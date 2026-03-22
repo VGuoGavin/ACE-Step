@@ -1,8 +1,13 @@
 import 'dart:async';
 
+import 'dart:io';
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../models/history_item.dart';
 import '../state/app_state.dart';
@@ -29,6 +34,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
   bool _isPlaying = false;
   String? _currentStreamUrl;
   StreamSubscription<void>? _playerCompletionSub;
+  final List<String> _savedTracks = [];
 
   @override
   void initState() {
@@ -66,6 +72,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
   }
 
   Future<void> _playStream(String url) async {
+    final resolvedUrl = _resolveStreamUrl(url);
     final tryPlay = (String source) async {
       await _player.stop();
       await _player.play(UrlSource(source));
@@ -74,29 +81,17 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
     };
 
     try {
-      await tryPlay(url);
-    } on PlatformException catch (error) {
-      if (url.contains('host.docker.internal')) {
-        final fallback = url.replaceFirst('host.docker.internal', '127.0.0.1');
-        try {
-          await tryPlay(fallback);
-          return;
-        } on PlatformException {
-          // fall through to show message below
-        }
-      }
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Unable to play audio: ${error.message ?? error.code}'),
-        ),
-      );
+      await tryPlay(resolvedUrl);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Unable to play audio: ${error.toString()}')),
       );
     }
+  }
+
+  String _resolveStreamUrl(String url) {
+    return url.replaceFirst('host.docker.internal', '127.0.0.1');
   }
 
   void _selStreamOnSelection() {
@@ -111,6 +106,48 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
       setState(() => _isPlaying = false);
     } else if (_currentStreamUrl != null) {
       await _playStream(_currentStreamUrl!);
+    }
+  }
+
+  Future<void> _downloadCurrentStream() async {
+    if (_currentStreamUrl == null) return;
+    final resolvedUrl = _resolveStreamUrl(_currentStreamUrl!);
+    try {
+      final response = await http.get(Uri.parse(resolvedUrl));
+      if (response.statusCode >= 400) {
+        throw Exception('HTTP ${response.statusCode}');
+      }
+      final dir = await getApplicationDocumentsDirectory();
+      final fileName = 'afwa-${DateTime.now().millisecondsSinceEpoch}.mp3';
+      final filePath = p.join(dir.path, fileName);
+      final file = File(filePath);
+      await file.writeAsBytes(response.bodyBytes);
+      if (!mounted) return;
+      setState(() => _savedTracks.insert(0, filePath));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Saved to $fileName')));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download failed: ${error.toString()}')),
+      );
+    }
+  }
+
+  Future<void> _playLocalTrack(String path) async {
+    try {
+      await _player.stop();
+      await _player.play(DeviceFileSource(path));
+      if (!mounted) return;
+      setState(() => _isPlaying = true);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to play local file: ${error.toString()}'),
+        ),
+      );
     }
   }
 
@@ -274,6 +311,12 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                     onPressed: () => _togglePlayback(),
                   ),
                   IconButton(
+                    icon: const Icon(Icons.download, color: Colors.white70),
+                    onPressed: _currentStreamUrl == null
+                        ? null
+                        : _downloadCurrentStream,
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.copy, color: Colors.white70),
                     onPressed: () {
                       Clipboard.setData(
@@ -320,6 +363,43 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                           _buildHistoryTile(history[index], context),
                     ),
             ),
+            if (_savedTracks.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Saved tracks',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              ListView.separated(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: _savedTracks.length,
+                separatorBuilder: (_, __) =>
+                    const Divider(color: Colors.white12),
+                itemBuilder: (_, index) {
+                  final path = _savedTracks[index];
+                  return ListTile(
+                    title: Text(p.basename(path)),
+                    subtitle: const Text(
+                      'Tap to play',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    trailing: IconButton(
+                      icon: const Icon(
+                        Icons.play_arrow,
+                        color: Colors.cyanAccent,
+                      ),
+                      onPressed: () => _playLocalTrack(path),
+                    ),
+                  );
+                },
+              ),
+            ],
           ],
         ),
       ),
