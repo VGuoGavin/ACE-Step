@@ -19,19 +19,38 @@ class DashboardScreen extends StatelessWidget {
             Wrap(
               spacing: 8,
               children: [
-                ElevatedButton(onPressed: () => state.startActivity('running'), child: const Text('Start Running')),
-                ElevatedButton(onPressed: () => state.startActivity('reading'), child: const Text('Start Reading')),
-                ElevatedButton(onPressed: () => state.startActivity('working'), child: const Text('Start Working')),
+                ElevatedButton(
+                  onPressed: () => state.startActivity('running'),
+                  child: const Text('Start Running'),
+                ),
+                ElevatedButton(
+                  onPressed: () => state.startActivity('reading'),
+                  child: const Text('Start Reading'),
+                ),
+                ElevatedButton(
+                  onPressed: () => state.startActivity('working'),
+                  child: const Text('Start Working'),
+                ),
               ],
             ),
             const SizedBox(height: 8),
-            ElevatedButton(onPressed: state.stopActivity, child: const Text('Stop + Summary')),
-            ElevatedButton(onPressed: state.queueMusic, child: const Text('Generate Focus Music')),
+            ElevatedButton(
+              onPressed: state.stopActivity,
+              child: const Text('Stop + Summary'),
+            ),
+            ElevatedButton(
+              onPressed: state.queueMusic,
+              child: const Text('Generate Focus Music'),
+            ),
             ElevatedButton(
               onPressed: () async {
                 await state.refreshHistory();
                 if (context.mounted) {
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => HistoryScreen(state: state)));
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => HistoryScreen(state: state),
+                    ),
+                  );
                 }
               },
               child: const Text('View History'),

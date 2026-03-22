@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Any, Mapping
 
 from celery import Celery
 from sqlalchemy import create_engine
@@ -12,9 +13,9 @@ celery_app = Celery("music_worker", broker=settings.redis_url, backend=settings.
 
 
 @celery_app.task(name="music.generate")
-def generate_music_task(task_id: str, prompt: str):
+def generate_music_task(task_id: str, prompt: str, payload: Mapping[str, Any] | None = None):
     provider = get_music_provider()
-    result = provider.generate(task_id=task_id, prompt=prompt)
+    result = provider.generate(task_id=task_id, prompt=prompt, metadata=payload)
 
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     with Session(engine) as db:

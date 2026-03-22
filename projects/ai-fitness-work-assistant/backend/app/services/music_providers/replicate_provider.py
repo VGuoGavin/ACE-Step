@@ -5,7 +5,12 @@ from app.services.music_providers.base import MusicGenerationResult, MusicProvid
 class ReplicateMusicProvider(MusicProvider):
     name = "replicate"
 
-    def generate(self, task_id: str, prompt: str) -> MusicGenerationResult:
+    def generate(
+        self,
+        task_id: str,
+        prompt: str,
+        metadata: dict | None = None,
+    ) -> MusicGenerationResult:
         if not settings.replicate_api_token:
             return MusicGenerationResult(
                 status="failed",

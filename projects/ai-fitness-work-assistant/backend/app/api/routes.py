@@ -179,7 +179,8 @@ def generate_music(
     if payload.user_id != current_user.id:
         raise HTTPException(status_code=403, detail="cannot request for another user")
 
-    prompt = (
+    description = (payload.description or "").strip()
+    prompt = description if description else (
         f"mode={payload.mode}, mood={payload.mood}, instrumental={payload.instrumental}, "
         f"bpm={payload.bpm}, duration={payload.duration_seconds}s"
     )
@@ -195,7 +196,8 @@ def generate_music(
     db.add(task)
     db.commit()
 
-    generate_music_task.delay(task_id, prompt)
+    metadata = payload.dict(exclude={"user_id"})
+    generate_music_task.delay(task_id, prompt, metadata)
 
     return {
         "task_id": task_id,

@@ -26,6 +26,7 @@ class MusicGenerateRequest(BaseModel):
     instrumental: bool = True
     bpm: int = Field(default=120, ge=60, le=220)
     duration_seconds: int = Field(default=120, ge=30, le=600)
+    description: str | None = None
 
 
 class ActivityHistoryItem(BaseModel):

@@ -10,11 +10,17 @@ class HistoryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF111017),
-      appBar: AppBar(backgroundColor: Colors.transparent, title: const Text('Library')),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: const Text('Library'),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text('Activities', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text(
+            'Activities',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           ...state.activityHistory.map(
             (item) => ListTile(
               title: Text('${item.activityType} • ${item.durationSeconds}s'),
@@ -22,9 +28,15 @@ class HistoryScreen extends StatelessWidget {
             ),
           ),
           const Divider(),
-          const Text('Music Tasks', style: TextStyle(fontWeight: FontWeight.bold)),
+          const Text(
+            'Music Tasks',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
           ...state.musicHistory.map(
-            (item) => ListTile(title: Text('${item.provider} • ${item.status}'), subtitle: Text(item.id)),
+            (item) => ListTile(
+              title: Text('${item.provider} • ${item.status}'),
+              subtitle: Text(item.id),
+            ),
           ),
         ],
       ),

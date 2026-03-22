@@ -39,6 +39,15 @@ bash backend/scripts/smoke_test.sh
 
 API should be available at `http://localhost:8000`.
 
+## 🎹 ACE-Step music provider
+
+The music generation flow now relies on [ACE-Step 1.5](https://github.com/ACE-Step/ACE-Step-1.5) running locally on `http://localhost:8001`.
+
+1. Install the `uv` package manager (`curl -LsSf https://astral.sh/uv/install.sh | sh`), then run `uv sync` inside the `ace-step` folder that lives next to this project to bootstrap the environment and download the Hugging Face checkpoints.
+2. Copy `ace-step/.env.example` to `ace-step/.env`, set `PORT=8001`, and adjust any ACE-Step knobs that matter (`ACESTEP_MODEL`, `ACESTEP_AUDIO_FORMAT`, `ACESTEP_THINKING_MODE`, etc.).
+3. Start the macOS API server (`CHECK_UPDATE=false ./start_api_server_macos.sh`) and keep it running while you work. The FastAPI backend calls `/release_task` + `/query_result` through `ACESTEP_API_URL`.
+4. We already set `MUSIC_PROVIDER=acestep` and expose the `ACESTEP_*` configuration options in this repo’s `.env` file so the provider uses the correct URL, prompt template, and polling window.
+
 ---
 
 ## Useful commands

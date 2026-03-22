@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from typing import Any, Mapping
 
 
 @dataclass
@@ -11,5 +12,10 @@ class MusicGenerationResult:
 class MusicProvider:
     name: str = "base"
 
-    def generate(self, task_id: str, prompt: str) -> MusicGenerationResult:
+    def generate(
+        self,
+        task_id: str,
+        prompt: str,
+        metadata: Mapping[str, Any] | None = None,
+    ) -> MusicGenerationResult:
         raise NotImplementedError

@@ -43,10 +43,26 @@ class _SplashScreenState extends State<SplashScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Spacer(),
-                const Text('Add Your', style: TextStyle(fontSize: 34, color: Colors.white70)),
-                const Text('Music', style: TextStyle(fontSize: 42, fontWeight: FontWeight.w800, color: Colors.white)),
+                const Text(
+                  'Add Your',
+                  style: TextStyle(fontSize: 34, color: Colors.white70),
+                ),
+                const Text(
+                  'Music',
+                  style: TextStyle(
+                    fontSize: 42,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
                 const SizedBox(height: 12),
-                Text('AFWA', style: TextStyle(color: Colors.pink.shade200, letterSpacing: 3)),
+                Text(
+                  'AFWA',
+                  style: TextStyle(
+                    color: Colors.pink.shade200,
+                    letterSpacing: 3,
+                  ),
+                ),
                 const Spacer(),
                 Align(
                   alignment: Alignment.bottomRight,

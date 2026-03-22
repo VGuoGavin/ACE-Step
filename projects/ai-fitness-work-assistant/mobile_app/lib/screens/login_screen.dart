@@ -31,10 +31,20 @@ class _LoginScreenState extends State<LoginScreen> {
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
-            TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email')),
-            TextField(controller: _password, decoration: const InputDecoration(labelText: 'Password'), obscureText: true),
+            TextField(
+              controller: _email,
+              decoration: const InputDecoration(labelText: 'Email'),
+            ),
+            TextField(
+              controller: _password,
+              decoration: const InputDecoration(labelText: 'Password'),
+              obscureText: true,
+            ),
             const SizedBox(height: 12),
-            ElevatedButton(onPressed: _submit, child: const Text('Register & Continue')),
+            ElevatedButton(
+              onPressed: _submit,
+              child: const Text('Register & Continue'),
+            ),
             Text(error, style: const TextStyle(color: Colors.red)),
           ],
         ),

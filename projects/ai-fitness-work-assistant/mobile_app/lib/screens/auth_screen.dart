@@ -10,7 +10,8 @@ class AuthScreen extends StatefulWidget {
   State<AuthScreen> createState() => _AuthScreenState();
 }
 
-class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateMixin {
+class _AuthScreenState extends State<AuthScreen>
+    with SingleTickerProviderStateMixin {
   late final TabController _tabs;
 
   @override
@@ -39,11 +40,27 @@ class _AuthScreenState extends State<AuthScreen> with SingleTickerProviderStateM
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const SizedBox(height: 24),
-                  Text('Welcome back', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  Text(
+                    'Welcome back',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                   const SizedBox(height: 8),
-                  Text('AFWA • Focus like a pro', style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.white70)),
+                  Text(
+                    'AFWA • Focus like a pro',
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                  ),
                   const SizedBox(height: 24),
-                  TabBar(controller: _tabs, tabs: const [Tab(text: 'Log In'), Tab(text: 'Sign Up')]),
+                  TabBar(
+                    controller: _tabs,
+                    tabs: const [
+                      Tab(text: 'Log In'),
+                      Tab(text: 'Sign Up'),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   Expanded(
                     child: TabBarView(
@@ -96,11 +113,21 @@ class _LoginFormState extends State<_LoginForm> {
   Widget build(BuildContext context) {
     return ListView(
       children: [
-        TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email')),
+        TextField(
+          controller: _email,
+          decoration: const InputDecoration(labelText: 'Email'),
+        ),
         const SizedBox(height: 12),
-        TextField(controller: _password, decoration: const InputDecoration(labelText: 'Password'), obscureText: true),
+        TextField(
+          controller: _password,
+          decoration: const InputDecoration(labelText: 'Password'),
+          obscureText: true,
+        ),
         const SizedBox(height: 20),
-        FilledButton(onPressed: loading ? null : _submit, child: Text(loading ? 'Signing in...' : 'Log In')),
+        FilledButton(
+          onPressed: loading ? null : _submit,
+          child: Text(loading ? 'Signing in...' : 'Log In'),
+        ),
         if (error.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(error, style: const TextStyle(color: Colors.red)),
@@ -139,7 +166,9 @@ class _SignupFormState extends State<_SignupForm> {
       await widget.state.register(
         _email.text.trim(),
         _password.text.trim(),
-        displayName: _displayName.text.trim().isEmpty ? null : _displayName.text.trim(),
+        displayName: _displayName.text.trim().isEmpty
+            ? null
+            : _displayName.text.trim(),
       );
     } catch (e) {
       setState(() => error = e.toString());
@@ -152,15 +181,34 @@ class _SignupFormState extends State<_SignupForm> {
   Widget build(BuildContext context) {
     return ListView(
       children: [
-        TextField(controller: _displayName, decoration: const InputDecoration(labelText: 'Display Name (optional)')),
+        TextField(
+          controller: _displayName,
+          decoration: const InputDecoration(
+            labelText: 'Display Name (optional)',
+          ),
+        ),
         const SizedBox(height: 12),
-        TextField(controller: _email, decoration: const InputDecoration(labelText: 'Email')),
+        TextField(
+          controller: _email,
+          decoration: const InputDecoration(labelText: 'Email'),
+        ),
         const SizedBox(height: 12),
-        TextField(controller: _password, decoration: const InputDecoration(labelText: 'Password'), obscureText: true),
+        TextField(
+          controller: _password,
+          decoration: const InputDecoration(labelText: 'Password'),
+          obscureText: true,
+        ),
         const SizedBox(height: 12),
-        TextField(controller: _confirm, decoration: const InputDecoration(labelText: 'Confirm Password'), obscureText: true),
+        TextField(
+          controller: _confirm,
+          decoration: const InputDecoration(labelText: 'Confirm Password'),
+          obscureText: true,
+        ),
         const SizedBox(height: 20),
-        FilledButton(onPressed: loading ? null : _submit, child: Text(loading ? 'Creating...' : 'Create account')),
+        FilledButton(
+          onPressed: loading ? null : _submit,
+          child: Text(loading ? 'Creating...' : 'Create account'),
+        ),
         if (error.isNotEmpty) ...[
           const SizedBox(height: 10),
           Text(error, style: const TextStyle(color: Colors.red)),

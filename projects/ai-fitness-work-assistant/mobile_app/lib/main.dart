@@ -42,12 +42,17 @@ class _AfwaAppState extends State<AfwaApp> {
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF111017),
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.pinkAccent, brightness: Brightness.dark),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: Colors.pinkAccent,
+          brightness: Brightness.dark,
+        ),
         useMaterial3: true,
       ),
       home: showSplash
           ? SplashScreen(onDone: () => setState(() => showSplash = false))
-          : (state.session == null ? AuthScreen(state: state) : MainShellScreen(state: state)),
+          : (state.session == null
+                ? AuthScreen(state: state)
+                : MainShellScreen(state: state)),
     );
   }
 }

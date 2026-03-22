@@ -5,7 +5,12 @@ from app.services.music_providers.base import MusicGenerationResult, MusicProvid
 class FalMusicProvider(MusicProvider):
     name = "fal"
 
-    def generate(self, task_id: str, prompt: str) -> MusicGenerationResult:
+    def generate(
+        self,
+        task_id: str,
+        prompt: str,
+        metadata: dict | None = None,
+    ) -> MusicGenerationResult:
         if not settings.fal_api_key:
             return MusicGenerationResult(
                 status="failed",
