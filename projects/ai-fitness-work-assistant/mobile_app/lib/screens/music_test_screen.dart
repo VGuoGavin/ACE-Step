@@ -66,11 +66,31 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
   }
 
   Future<void> _playStream(String url) async {
-    try {
+    final tryPlay = (String source) async {
       await _player.stop();
-      await _player.play(UrlSource(url));
+      await _player.play(UrlSource(source));
       if (!mounted) return;
       setState(() => _isPlaying = true);
+    };
+
+    try {
+      await tryPlay(url);
+    } on PlatformException catch (error) {
+      if (url.contains('host.docker.internal')) {
+        final fallback = url.replaceFirst('host.docker.internal', '127.0.0.1');
+        try {
+          await tryPlay(fallback);
+          return;
+        } on PlatformException {
+          // fall through to show message below
+        }
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to play audio: ${error.message ?? error.code}'),
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
