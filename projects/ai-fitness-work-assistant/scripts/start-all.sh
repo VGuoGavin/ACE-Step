@@ -26,6 +26,7 @@ else
 fi
 
 cd "$ROOT_DIR"
+export ACESTEP_STREAM_HOST_OVERRIDE=127.0.0.1
 ./scripts/start-stack.sh
 
 echo "If you want to launch the Flutter client, run:"

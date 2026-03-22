@@ -5,6 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
 ACESTEP_TARGET=${ACESTEP_API_URL:-http://host.docker.internal:8001}
+ACESTEP_STREAM_HOST_OVERRIDE=${ACESTEP_STREAM_HOST_OVERRIDE:-127.0.0.1}
 HEALTH_URL="${ACESTEP_TARGET%/}/health"
 
 printf "Checking ACE-Step at %s" "$HEALTH_URL"
@@ -22,8 +23,12 @@ for ATTEMPT in {1..10}; do
   fi
 done
 
-echo "Bringing up Docker stack..."
+echo "Setting stream host override to ${ACESTEP_STREAM_HOST_OVERRIDE}"
+
 docker compose down >/dev/null 2>&1 || true
+export ACESTEP_STREAM_HOST_OVERRIDE
+
+echo "Bringing up Docker stack..."
 docker compose up -d --build
 
 echo "Applying migrations..."
