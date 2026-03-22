@@ -99,6 +99,11 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
     }
   }
 
+  void _selStreamOnSelection() {
+    if (_currentStreamUrl == null) return;
+    _playStream(_currentStreamUrl!);
+  }
+
   Future<void> _togglePlayback() async {
     if (_isPlaying) {
       await _player.pause();
@@ -325,6 +330,12 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
     final created =
         '${item.createdAt.hour.toString().padLeft(2, '0')}:${item.createdAt.minute.toString().padLeft(2, '0')}';
     return ListTile(
+      onTap: item.streamUrl != null
+          ? () {
+              _currentStreamUrl = item.streamUrl;
+              _selStreamOnSelection();
+            }
+          : null,
       title: Text(item.prompt, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(
         '${item.provider} • ${item.status.toUpperCase()} • $created',

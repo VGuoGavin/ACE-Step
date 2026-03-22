@@ -22,6 +22,7 @@ class AceStepMusicProvider(MusicProvider):
         self.prompt_template = settings.acestep_prompt_template
         self.poll_interval = max(0.5, settings.acestep_poll_interval)
         self.max_attempts = max(1, settings.acestep_poll_attempts)
+        self.batch_size = max(1, settings.acestep_batch_size)
         self.session = httpx.Client(timeout=120)
         self.default_headers = {"Content-Type": "application/json"}
         if self.api_key:
@@ -90,6 +91,7 @@ class AceStepMusicProvider(MusicProvider):
             "audio_duration": metadata.get("duration_seconds"),
             "sample_query": metadata.get("mode"),
             "lyrics": metadata.get("prompt") or metadata.get("mood"),
+            "batch_size": self.batch_size,
         }
         return {k: v for k, v in payload.items() if v is not None}
 
