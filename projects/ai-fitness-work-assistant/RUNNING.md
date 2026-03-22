@@ -51,7 +51,7 @@ cd ~/projects/ai-fitness-work-assistant
    docker compose up -d --build
    docker compose exec -T api alembic upgrade head
    ```
-   Alternatively, run `./scripts/start-stack.sh` to automatically wait for ACE-Step’s `/health` endpoint before starting Docker and applying migrations.
+   Alternatively, run `./scripts/start-stack.sh` to automatically wait for ACE-Step’s `/health` endpoint before starting Docker and applying migrations. When you need to stand everything up (ACE-Step + backend + migrations + Flutter hint), use `./scripts/start-all.sh`—it launches ACE-Step in the background, waits for health, kicks off Docker, and prints how to run the Flutter app.
 4. Confirm health:
    ```bash
    curl http://127.0.0.1:8000/health

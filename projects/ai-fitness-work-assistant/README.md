@@ -38,7 +38,7 @@ docker compose exec -T api alembic upgrade head
 bash backend/scripts/smoke_test.sh
 ```
 
-Use `scripts/start-stack.sh` instead of those commands if you prefer a single helper that validates the ACE-Step host before bringing up Docker.
+Use `scripts/start-stack.sh` instead of those commands if you prefer a single helper that validates the ACE-Step host before bringing up Docker. When you want to launch the entire suite (ACE-Step + backend + migrations) with a single command, run `scripts/start-all.sh`. It will start ACE-Step in the background, wait for `/health`, bring up the containers, and remind you how to run the Flutter client.
 
 API should be available at `http://localhost:8000`.
 
