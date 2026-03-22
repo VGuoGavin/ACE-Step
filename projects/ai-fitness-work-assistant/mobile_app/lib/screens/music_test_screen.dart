@@ -85,9 +85,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
       if (!mounted) return;
       setState(() => _isPlaying = false);
     } else if (_currentStreamUrl != null) {
-      await _player.resume();
-      if (!mounted) return;
-      setState(() => _isPlaying = true);
+      await _playStream(_currentStreamUrl!);
     }
   }
 
@@ -98,9 +96,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
     if (state.lastMusicStreamUrl != null &&
         state.lastMusicStreamUrl != _currentStreamUrl) {
       _currentStreamUrl = state.lastMusicStreamUrl;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _playStream(_currentStreamUrl!);
-      });
+      _isPlaying = false;
     }
 
     return Scaffold(
