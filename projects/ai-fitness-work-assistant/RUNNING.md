@@ -43,7 +43,7 @@ cd ~/projects/ai-fitness-work-assistant
 ## 4. Configure and start the backend (FastAPI + Celery)
 
 1. Copy `.env.example` → `.env` (the template already targets `host.docker.internal:8001` so the Dockerized backend reaches ACE-Step on the host).
-2. Ensure `ACESTEP_BATCH_SIZE=1`, `ACESTEP_THINKING_MODE=false`, `ACESTEP_INIT_LLM=false`, and `ACESTEP_MODEL=acestep-v15-base` remain in `.env`.
+2. Ensure `ACESTEP_BATCH_SIZE=1`, `ACESTEP_THINKING_MODE=false`, `ACESTEP_INIT_LLM=false`, and `ACESTEP_MODEL=acestep-v15-base` remain in `.env`. If you want Flutter running on the host to play the generated MP3s directly (instead of resolving `host.docker.internal` only inside Docker), add `ACESTEP_STREAM_HOST_OVERRIDE=127.0.0.1` so stored stream URLs point to `http://127.0.0.1`.
 3. You can bring up the stack manually:
    ```bash
    cd ~/projects/ai-fitness-work-assistant

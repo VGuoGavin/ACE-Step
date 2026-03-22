@@ -43,6 +43,7 @@ class Settings(BaseModel):
     acestep_prompt_template: str = os.getenv("ACESTEP_PROMPT_TEMPLATE", _DEFAULT_ACESTEP_PROMPT_TEMPLATE)
     acestep_poll_interval: float = float(os.getenv("ACESTEP_POLL_INTERVAL", "5.0"))
     acestep_poll_attempts: int = int(os.getenv("ACESTEP_POLL_ATTEMPTS", "120"))
+    acestep_stream_host_override: str | None = os.getenv("ACESTEP_STREAM_HOST_OVERRIDE")
 
     # Optional PostGIS mode for migrations
     enable_postgis: bool = os.getenv("ENABLE_POSTGIS", "false").lower() == "true"

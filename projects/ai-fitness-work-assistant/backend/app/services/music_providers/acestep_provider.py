@@ -2,7 +2,7 @@ import json
 import time
 from collections import defaultdict
 from typing import Any, Mapping
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
@@ -140,8 +140,24 @@ class AceStepMusicProvider(MusicProvider):
             if stream_path:
                 if not stream_path.startswith("/"):
                     stream_path = f"/{stream_path}"
-                return urljoin(self.base_url + "/", stream_path.lstrip("/"))
+                url = urljoin(self.base_url + "/", stream_path.lstrip("/"))
+                return self._override_host(url)
         return None
+
+    def _override_host(self, stream_url: str) -> str:
+        override = settings.acestep_stream_host_override
+        if not override:
+            return stream_url
+        try:
+            parsed = urlparse(stream_url)
+        except ValueError:
+            return stream_url
+        host = override
+        if ":" in override:
+            host, port = override.split(":", 1)
+        else:
+            port = parsed.port
+        return parsed._replace(netloc=f"{host}:{port}" if port else host).geturl()
 
     def _post(self, path: str, payload: dict) -> Any:
         url = f"{self.base_url}{path}"

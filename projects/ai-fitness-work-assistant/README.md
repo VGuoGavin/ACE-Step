@@ -40,6 +40,8 @@ bash backend/scripts/smoke_test.sh
 
 Use `scripts/start-stack.sh` instead of those commands if you prefer a single helper that validates the ACE-Step host before bringing up Docker. When you want to launch the entire suite (ACE-Step + backend + migrations) with a single command, run `scripts/start-all.sh`. It will start ACE-Step in the background, wait for `/health`, bring up the containers, and remind you how to run the Flutter client.
 
+If you’re running Flutter on the host and want generated `stream_url`s to resolve immediately, set `ACESTEP_STREAM_HOST_OVERRIDE=127.0.0.1` so the URLs point to the host loopback instead of `host.docker.internal` (which only resolves within Docker).
+
 API should be available at `http://localhost:8000`.
 
 ---
