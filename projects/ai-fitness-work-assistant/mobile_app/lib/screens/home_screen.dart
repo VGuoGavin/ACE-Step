@@ -73,9 +73,9 @@ class HomeScreen extends StatelessWidget {
       mood: scenario.mood,
       durationSeconds: scenario.duration,
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${scenario.title} started')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('${scenario.title} started')));
   }
 
   @override
@@ -94,8 +94,10 @@ class HomeScreen extends StatelessWidget {
             children: [
               _buildGreetingRow(greeting),
               const SizedBox(height: 16),
-              const Text('Choose your scenario',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+              const Text(
+                'Choose your scenario',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 12),
               SizedBox(
                 height: 220,
@@ -130,23 +132,25 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildGreetingRow(String greeting) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(greeting,
-                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 4),
-              const Text('Ready for your next scenario?'),
-            ],
+          Text(
+            greeting,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
           ),
-          CircleAvatar(
-            backgroundColor: Colors.white12,
-            child: const Icon(Icons.notifications_outlined),
-          ),
+          const SizedBox(height: 4),
+          const Text('Ready for your next scenario?'),
         ],
-      );
+      ),
+      CircleAvatar(
+        backgroundColor: Colors.white12,
+        child: const Icon(Icons.notifications_outlined),
+      ),
+    ],
+  );
 
   Widget _buildScenarioCard(BuildContext context, ScenarioCardData data) {
     return GestureDetector(
@@ -171,8 +175,10 @@ class HomeScreen extends StatelessWidget {
               child: Icon(data.icon, color: Colors.white),
             ),
             const Spacer(),
-            Text(data.title,
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Text(
+              data.title,
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+            ),
             Text(data.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 12),
             ElevatedButton(
@@ -191,27 +197,35 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildContinueSection(MusicTaskHistoryItem lastHistory) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Continue',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          ElevatedButton.icon(
-            onPressed: () {
-              _currentStreamUrl = lastHistory.streamUrl;
-              _playStream(lastHistory.streamUrl!);
-            },
-            icon: const Icon(Icons.play_arrow),
-            label: Text('Resume ${lastHistory.prompt}'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.white10,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            ),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Text(
+        'Continue',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+      ),
+      const SizedBox(height: 8),
+      ElevatedButton.icon(
+        onPressed: () async {
+          await state.requestMusic(
+            prompt: lastHistory.prompt,
+            mode: 'work',
+            mood: 'focused',
+            durationSeconds: 60,
+          );
+        },
+        icon: const Icon(Icons.play_arrow),
+        label: Text('Resume ${lastHistory.prompt}'),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.white10,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-        ],
-      );
+        ),
+      ),
+    ],
+  );
 
   List<Map<String, String>> _buildSummaryTiles() {
     return [
@@ -222,35 +236,47 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildSummaryRow(List<Map<String, String>> tiles) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: tiles
-            .map(
-              (tile) => Expanded(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E1F2A),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(tile['label']!,
-                          style: const TextStyle(color: Colors.white54)),
-                      const SizedBox(height: 4),
-                      Text(tile['value']!,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                    ],
-                  ),
-                ),
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: tiles
+        .map(
+          (tile) => Expanded(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E1F2A),
+                borderRadius: BorderRadius.circular(16),
               ),
-            )
-            .toList(),
-      );
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tile['label']!,
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tile['value']!,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        )
+        .toList(),
+  );
 
   Widget _buildRecommendationChips() {
-    final recs = ['Flow State Vibes', 'Sunset Run', 'Deep Focus', 'Challenge Mode'];
+    final recs = [
+      'Flow State Vibes',
+      'Sunset Run',
+      'Deep Focus',
+      'Challenge Mode',
+    ];
     return Wrap(
       spacing: 8,
       children: recs
