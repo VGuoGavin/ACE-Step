@@ -72,22 +72,31 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
   }
 
   Future<void> _playStream(String url) async {
-    final resolvedUrl = _resolveStreamUrl(url);
-    final tryPlay = (String source) async {
+    try {
+      final path = await _downloadTempStream(url);
       await _player.stop();
-      await _player.play(UrlSource(source));
+      await _player.play(DeviceFileSource(path));
       if (!mounted) return;
       setState(() => _isPlaying = true);
-    };
-
-    try {
-      await tryPlay(resolvedUrl);
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Unable to play audio: ${error.toString()}')),
       );
     }
+  }
+
+  Future<String> _downloadTempStream(String url) async {
+    final resolvedUrl = _resolveStreamUrl(url);
+    final response = await http.get(Uri.parse(resolvedUrl));
+    if (response.statusCode >= 400) {
+      throw HttpException('HTTP ${response.statusCode}');
+    }
+    final dir = await getTemporaryDirectory();
+    final fileName = 'afwa_temp_${DateTime.now().millisecondsSinceEpoch}.mp3';
+    final filePath = p.join(dir.path, fileName);
+    await File(filePath).writeAsBytes(response.bodyBytes);
+    return filePath;
   }
 
   String _resolveStreamUrl(String url) {
@@ -113,15 +122,11 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
     if (_currentStreamUrl == null) return;
     final resolvedUrl = _resolveStreamUrl(_currentStreamUrl!);
     try {
-      final response = await http.get(Uri.parse(resolvedUrl));
-      if (response.statusCode >= 400) {
-        throw Exception('HTTP ${response.statusCode}');
-      }
+      final tempPath = await _downloadTempStream(resolvedUrl);
       final dir = await getApplicationDocumentsDirectory();
       final fileName = 'afwa-${DateTime.now().millisecondsSinceEpoch}.mp3';
       final filePath = p.join(dir.path, fileName);
-      final file = File(filePath);
-      await file.writeAsBytes(response.bodyBytes);
+      await File(tempPath).copy(filePath);
       if (!mounted) return;
       setState(() => _savedTracks.insert(0, filePath));
       ScaffoldMessenger.of(
