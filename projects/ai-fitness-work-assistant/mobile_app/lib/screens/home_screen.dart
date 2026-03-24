@@ -2,26 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/history_item.dart';
 import '../state/app_state.dart';
-
-class ScenarioCardData {
-  final String title;
-  final String subtitle;
-  final IconData icon;
-  final Color accent;
-  final String prompt;
-  final String mood;
-  final int duration;
-
-  ScenarioCardData({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
-    required this.accent,
-    required this.prompt,
-    required this.mood,
-    required this.duration,
-  });
-}
+import 'scenario_data.dart';
+import 'scenario_detail_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   final AppState state;
@@ -66,16 +48,12 @@ class HomeScreen extends StatelessWidget {
     ),
   ];
 
-  void _startScenario(BuildContext context, ScenarioCardData scenario) {
-    state.requestMusic(
-      prompt: scenario.prompt,
-      mode: scenario.title.toLowerCase(),
-      mood: scenario.mood,
-      durationSeconds: scenario.duration,
+  void _openScenario(BuildContext context, ScenarioCardData scenario) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ScenarioDetailScreen(state: state, scenario: scenario),
+      ),
     );
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text('${scenario.title} started')));
   }
 
   @override
@@ -154,7 +132,7 @@ class HomeScreen extends StatelessWidget {
 
   Widget _buildScenarioCard(BuildContext context, ScenarioCardData data) {
     return GestureDetector(
-      onTap: () => _startScenario(context, data),
+      onTap: () => _openScenario(context, data),
       child: Container(
         width: 220,
         decoration: BoxDecoration(
@@ -182,7 +160,7 @@ class HomeScreen extends StatelessWidget {
             Text(data.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 12),
             ElevatedButton(
-              onPressed: () => _startScenario(context, data),
+              onPressed: () => _openScenario(context, data),
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.white,
                 foregroundColor: Colors.black,
