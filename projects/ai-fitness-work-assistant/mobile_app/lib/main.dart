@@ -40,14 +40,24 @@ class _AfwaAppState extends State<AfwaApp> {
     return MaterialApp(
       title: 'AFWA',
       theme: ThemeData(
+        brightness: Brightness.light,
+        scaffoldBackgroundColor: const Color(0xFFF6F7FB),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF7C4DFF),
+          brightness: Brightness.light,
+        ),
+        useMaterial3: true,
+      ),
+      darkTheme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF111017),
         colorScheme: ColorScheme.fromSeed(
-          seedColor: Colors.pinkAccent,
+          seedColor: const Color(0xFF8A6BFF),
           brightness: Brightness.dark,
         ),
         useMaterial3: true,
       ),
+      themeMode: ThemeMode.system,
       home: showSplash
           ? SplashScreen(onDone: () => setState(() => showSplash = false))
           : (state.session == null

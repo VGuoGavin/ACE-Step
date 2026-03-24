@@ -3,6 +3,8 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
+import '../widgets/app_cards.dart';
+import '../widgets/ui_states.dart';
 import 'scenario_data.dart';
 
 class ScenarioDetailScreen extends StatefulWidget {
@@ -19,6 +21,8 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
   late double _bpm;
   late double _duration;
   bool _instrumental = true;
+  bool _sessionLive = false;
+  bool _sessionFinished = false;
 
   @override
   void initState() {
@@ -34,8 +38,8 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
     super.dispose();
   }
 
-  void _generate() {
-    widget.state.requestMusic(
+  Future<void> _generate() async {
+    await widget.state.requestMusic(
       prompt: _promptController.text.trim(),
       mode: widget.scenario.title.toLowerCase(),
       mood: widget.scenario.mood,
@@ -50,32 +54,47 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0C0C14),
+      backgroundColor: scheme.surface,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         title: Text(widget.scenario.title),
+        actions: [
+          IconButton(onPressed: () {}, icon: const Icon(Icons.more_horiz)),
+        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           _buildHeader(),
           const SizedBox(height: 20),
+          _buildNowPlaying(),
+          const SizedBox(height: 24),
           _buildEditor(),
+          const SizedBox(height: 12),
+          _buildQuickTags(),
           const SizedBox(height: 24),
           _buildSliders(),
           const SizedBox(height: 20),
+          _buildActivityStatus(),
+          const SizedBox(height: 20),
           _buildInstrumentalToggle(),
           const SizedBox(height: 20),
-          ElevatedButton(
-            onPressed: _generate,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: widget.scenario.accent,
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          _buildActionBar(),
+          const SizedBox(height: 20),
+          if (widget.state.musicRequestInProgress)
+            const LoadingStateView(label: 'Music generation in progress'),
+          if (!widget.state.musicRequestInProgress &&
+              widget.state.musicRequestStatus.toLowerCase().startsWith('error'))
+            ErrorStateView(
+              subtitle: widget.state.musicRequestStatus,
+              onRetry: _generate,
             ),
-            child: const Text('Customize & Generate', style: TextStyle(fontSize: 16)),
-          ),
+          if (!_sessionLive && !_sessionFinished)
+            const PermissionStateView(permissionName: 'Location / Microphone'),
+          const SizedBox(height: 12),
+          if (_sessionFinished) _buildCompletionSummary(),
         ],
       ),
     );
@@ -111,17 +130,49 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
     );
   }
 
+  Widget _buildNowPlaying() {
+    final status = widget.state.musicRequestInProgress
+        ? 'Generating...'
+        : widget.state.musicRequestStatus;
+    return AIMusicCard(
+      title: 'AI Music Module',
+      subtitle: status,
+      onGenerate: _generate,
+    );
+  }
+
   Widget _buildEditor() {
     return TextField(
       controller: _promptController,
-      maxLines: 5,
+      maxLines: 4,
       decoration: InputDecoration(
         filled: true,
-        fillColor: const Color(0xFF1A1C2B),
+        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
-        labelText: 'Describe the feel you want',
+        labelText: 'Describe the soundtrack you want',
       ),
-      style: const TextStyle(color: Colors.white),
+    );
+  }
+
+  Widget _buildQuickTags() {
+    final tagsByScenario = {
+      'Running': ['Energetic', 'Motivational', 'Fast BPM'],
+      'Workout': ['HIIT', 'Strength', 'Cardio', 'Bass'],
+      'Work': ['Deep Focus', 'Pomodoro', 'Calm'],
+      'Reading': ['Piano', 'Ambient', 'Nature', 'White Noise'],
+    };
+    final tags = tagsByScenario[widget.scenario.title] ?? const ['Focus'];
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: tags
+          .map(
+            (tag) => ActionChip(
+              label: Text(tag),
+              onPressed: () => setState(() => _promptController.text = '$tag ${_promptController.text}'),
+            ),
+          )
+          .toList(),
     );
   }
 
@@ -129,7 +180,7 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('BPM: ${_bpm.round()}', style: const TextStyle(color: Colors.white70)),
+        Text('BPM: ${_bpm.round()}'),
         Slider(
           value: _bpm,
           min: 80,
@@ -139,7 +190,7 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
           onChanged: (value) => setState(() => _bpm = value),
         ),
         const SizedBox(height: 12),
-        Text('Duration: ${_duration.round()}s', style: const TextStyle(color: Colors.white70)),
+        Text('Duration: ${_duration.round()}s'),
         Slider(
           value: _duration,
           min: 30,
@@ -158,6 +209,88 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
       value: _instrumental,
       onChanged: (value) => setState(() => _instrumental = value),
       activeColor: widget.scenario.accent,
+    );
+  }
+
+  Widget _buildActivityStatus() {
+    final random = Random();
+    final metricA = widget.scenario.title == 'Running'
+        ? '${(2 + random.nextDouble() * 5).toStringAsFixed(1)} km'
+        : '${15 + random.nextInt(35)} min';
+    final metricB = widget.scenario.title == 'Running'
+        ? '${(4 + random.nextDouble() * 3).toStringAsFixed(1)} m/km'
+        : '${40 + random.nextInt(55)}%';
+    return Row(
+      children: [
+        _metric('Session', _sessionLive ? 'Live' : 'Ready'),
+        _metric('Progress', metricB),
+        _metric(
+          widget.scenario.title == 'Running' ? 'Distance' : 'Duration',
+          metricA,
+        ),
+      ],
+    );
+  }
+
+  Widget _metric(String label, String value) => Expanded(
+    child: Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: MetricCard(label: label, value: value),
+    ),
+  );
+
+  Widget _buildActionBar() {
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton(
+            onPressed: () => setState(() {
+              _sessionLive = true;
+              _sessionFinished = false;
+            }),
+            child: const Text('Start'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: _sessionLive
+                ? () => setState(() => _sessionLive = false)
+                : null,
+            child: Text(_sessionLive ? 'Pause' : 'Resume'),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: () => setState(() {
+              _sessionLive = false;
+              _sessionFinished = true;
+            }),
+            child: const Text('Finish'),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompletionSummary() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Completion summary', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text('${widget.scenario.title} session saved successfully.'),
+          const SizedBox(height: 4),
+          Text('Music status: ${widget.state.musicRequestStatus}'),
+        ],
+      ),
     );
   }
 }

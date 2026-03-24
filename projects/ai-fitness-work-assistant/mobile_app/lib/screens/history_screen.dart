@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/app_state.dart';
+import '../widgets/ui_states.dart';
 
 class HistoryScreen extends StatelessWidget {
   final AppState state;
@@ -8,34 +9,39 @@ class HistoryScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF111017),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const Text('Library'),
-      ),
+      backgroundColor: scheme.surface,
+      appBar: AppBar(title: const Text('History Center')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            'Activities',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
+          if (state.activityHistory.isEmpty && state.musicHistory.isEmpty)
+            const EmptyStateView(
+              title: 'No history yet',
+              subtitle: 'Start a session to generate your first records.',
+            ),
+          const Text('Activities', style: TextStyle(fontWeight: FontWeight.bold)),
           ...state.activityHistory.map(
-            (item) => ListTile(
-              title: Text('${item.activityType} • ${item.durationSeconds}s'),
-              subtitle: Text('Distance: ${item.distanceKm} km'),
+            (item) => Card(
+              child: ListTile(
+                leading: const Icon(Icons.directions_run),
+                title: Text('${item.activityType} • ${item.durationSeconds ~/ 60} min'),
+                subtitle: Text('Distance: ${item.distanceKm.toStringAsFixed(1)} km'),
+              ),
             ),
           ),
           const Divider(),
-          const Text(
-            'Music Tasks',
-            style: TextStyle(fontWeight: FontWeight.bold),
-          ),
+          const Text('Music Tasks', style: TextStyle(fontWeight: FontWeight.bold)),
           ...state.musicHistory.map(
-            (item) => ListTile(
-              title: Text('${item.provider} • ${item.status}'),
-              subtitle: Text(item.id),
+            (item) => Card(
+              child: ListTile(
+                leading: Icon(
+                  item.status == 'completed' ? Icons.check_circle : Icons.graphic_eq,
+                ),
+                title: Text('${item.provider} • ${item.status}'),
+                subtitle: Text(item.prompt.isNotEmpty ? item.prompt : item.id),
+              ),
             ),
           ),
         ],

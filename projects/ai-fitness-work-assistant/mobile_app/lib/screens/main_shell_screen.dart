@@ -27,12 +27,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final pages = [
       HomeScreen(state: widget.state),
       GameScreen(onJoin: () => widget.state.queueMusic()),
-      ChatScreen(),
+      ChatScreen(state: widget.state),
       MeScreen(state: widget.state),
     ];
 
+    final scheme = Theme.of(context).colorScheme;
     return Scaffold(
-      backgroundColor: const Color(0xFF0C0C14),
+      backgroundColor: scheme.surface,
       body: Stack(
         children: [
           pages[index],
@@ -47,8 +48,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
       ),
       bottomNavigationBar: NavigationBarTheme(
         data: NavigationBarThemeData(
-          backgroundColor: const Color(0xFF151523),
-          indicatorColor: Colors.white12,
+          backgroundColor: scheme.surfaceContainer,
+          indicatorColor: scheme.primary.withOpacity(0.16),
           labelTextStyle: MaterialStateProperty.resolveWith(
             (states) => const TextStyle(fontWeight: FontWeight.w600),
           ),
@@ -172,7 +173,7 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1C1D2E),
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
@@ -204,7 +205,10 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                 _playIndex(_currentIndex);
               }
             },
-            icon: Icon(_isPlaying ? Icons.pause_circle : Icons.play_circle, color: Colors.cyanAccent),
+            icon: Icon(
+              _isPlaying ? Icons.pause_circle : Icons.play_circle,
+              color: Theme.of(context).colorScheme.primary,
+            ),
           ),
           IconButton(
             onPressed: () => _playIndex((_currentIndex + 1) % history.length),

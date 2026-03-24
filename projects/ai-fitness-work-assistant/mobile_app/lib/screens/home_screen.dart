@@ -59,12 +59,13 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final greeting = _greetingMessage();
+    final scheme = Theme.of(context).colorScheme;
     final lastHistory = state.musicHistory.isNotEmpty
         ? state.musicHistory.first
         : null;
     final summary = _buildSummaryTiles();
     return Scaffold(
-      backgroundColor: const Color(0xFF0C0C14),
+      backgroundColor: scheme.surface,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
@@ -72,22 +73,27 @@ class HomeScreen extends StatelessWidget {
             children: [
               _buildGreetingRow(greeting),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Choose your scenario',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
+                ),
               ),
               const SizedBox(height: 12),
-              SizedBox(
-                height: 220,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: scenarios.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (_, index) {
-                    final scenario = scenarios[index];
-                    return _buildScenarioCard(context, scenario);
-                  },
+              GridView.builder(
+                itemCount: scenarios.length,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 0.95,
                 ),
+                itemBuilder: (_, index) =>
+                    _buildScenarioCard(context, scenarios[index]),
               ),
               const SizedBox(height: 24),
               if (lastHistory != null) _buildContinueSection(lastHistory),
@@ -134,7 +140,6 @@ class HomeScreen extends StatelessWidget {
     return GestureDetector(
       onTap: () => _openScenario(context, data),
       child: Container(
-        width: 220,
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [data.accent.withOpacity(0.3), data.accent],
@@ -157,7 +162,19 @@ class HomeScreen extends StatelessWidget {
               data.title,
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
             ),
-            Text(data.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Text(
+              data.subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Default: ${data.prompt}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 12),
+            ),
             const SizedBox(height: 12),
             ElevatedButton(
               onPressed: () => _openScenario(context, data),
