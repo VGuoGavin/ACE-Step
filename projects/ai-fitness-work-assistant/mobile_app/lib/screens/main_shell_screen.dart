@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
 
 import '../state/app_state.dart';
 import 'chat_screen.dart';
@@ -37,13 +35,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       body: Stack(
         children: [
           pages[index],
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 80),
-              child: FloatingPlayer(state: widget.state),
-            ),
-          ),
+          Positioned.fill(child: FloatingPlayer(state: widget.state)),
         ],
       ),
       bottomNavigationBar: NavigationBarTheme(
@@ -102,6 +94,7 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
   final AudioPlayer _player = AudioPlayer();
   int _currentIndex = -1;
   bool _isPlaying = false;
+  Offset? _position;
   StreamSubscription<void>? _completionSub;
 
   @override
@@ -126,6 +119,10 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
   void _onHistoryUpdate() {
     final history = widget.state.musicHistory;
     if (history.isEmpty) {
+      if (_isPlaying) {
+        _player.stop();
+        _isPlaying = false;
+      }
       return;
     }
     if (_currentIndex >= history.length) {
@@ -165,56 +162,106 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
   @override
   Widget build(BuildContext context) {
     final history = widget.state.musicHistory;
-    if (history.isEmpty) return const SizedBox();
-    final current = _currentIndex >= 0 && _currentIndex < history.length
-        ? history[_currentIndex]
-        : history.last;
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 20),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.4),
-            blurRadius: 12,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              current.prompt,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-          IconButton(
-            onPressed: () => _playIndex((_currentIndex - 1 + history.length) % history.length),
-            icon: const Icon(Icons.skip_previous, color: Colors.white70),
-          ),
-          IconButton(
-            onPressed: () {
-              if (_isPlaying) {
-                _player.pause();
-                setState(() => _isPlaying = false);
-              } else {
-                _playIndex(_currentIndex);
-              }
-            },
-            icon: Icon(
-              _isPlaying ? Icons.pause_circle : Icons.play_circle,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-          IconButton(
-            onPressed: () => _playIndex((_currentIndex + 1) % history.length),
-            icon: const Icon(Icons.skip_next, color: Colors.white70),
-          ),
-        ],
+    return IgnorePointer(
+      ignoring: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const playerWidth = 164.0;
+          const playerHeight = 58.0;
+          const edgePadding = 12.0;
+          _position ??= Offset(
+            (constraints.maxWidth - playerWidth) / 2,
+            constraints.maxHeight - playerHeight - 110,
+          );
+
+          final maxX =
+              (constraints.maxWidth - playerWidth - edgePadding).clamp(
+                    edgePadding,
+                    double.infinity,
+                  );
+          final maxY =
+              (constraints.maxHeight - playerHeight - edgePadding).clamp(
+                    edgePadding,
+                    double.infinity,
+                  );
+          _position = Offset(
+            _position!.dx.clamp(edgePadding, maxX),
+            _position!.dy.clamp(edgePadding, maxY),
+          );
+
+          return Stack(
+            children: [
+              Positioned(
+                left: _position!.dx,
+                top: _position!.dy,
+                child: GestureDetector(
+                  onPanUpdate: (details) {
+                    setState(() {
+                      _position = Offset(
+                        _position!.dx + details.delta.dx,
+                        _position!.dy + details.delta.dy,
+                      );
+                    });
+                  },
+                  child: Container(
+                    width: playerWidth,
+                    height: playerHeight,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(30),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.25),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
+                        IconButton(
+                          onPressed: history.isEmpty
+                              ? null
+                              : () => _playIndex(
+                                    (_currentIndex - 1 + history.length) %
+                                        history.length,
+                                  ),
+                          icon: const Icon(Icons.skip_previous),
+                        ),
+                        IconButton(
+                          onPressed: history.isEmpty
+                              ? null
+                              : () {
+                                  if (_isPlaying) {
+                                    _player.pause();
+                                    setState(() => _isPlaying = false);
+                                  } else {
+                                    _playIndex(_currentIndex);
+                                  }
+                                },
+                          icon: Icon(
+                            _isPlaying ? Icons.pause_circle : Icons.play_circle,
+                            color: Theme.of(context).colorScheme.primary,
+                            size: 34,
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: history.isEmpty
+                              ? null
+                              : () => _playIndex(
+                                    (_currentIndex + 1) % history.length,
+                                  ),
+                          icon: const Icon(Icons.skip_next),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

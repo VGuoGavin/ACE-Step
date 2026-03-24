@@ -21,8 +21,8 @@ class MeScreen extends StatelessWidget {
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 170),
           children: [
             Row(
               children: [
@@ -94,27 +94,25 @@ class MeScreen extends StatelessWidget {
             const SizedBox(height: 12),
             const Text('Activity history', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Expanded(
-              child: state.activityHistory.isEmpty
-                  ? const EmptyStateView(
-                      title: 'No activity history',
-                      subtitle: 'Complete your first scenario to unlock records.',
-                    )
-                  : ListView.builder(
-                      itemCount: state.activityHistory.length,
-                      itemBuilder: (_, index) {
-                        final activity = state.activityHistory[index];
-                        return ListTile(
-                          tileColor: scheme.surfaceContainer,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          leading: Icon(Icons.history, color: scheme.primary),
-                          title: Text('${activity.activityType} • ${activity.durationSeconds ~/ 60} min'),
-                          subtitle: Text('${activity.distanceKm.toStringAsFixed(1)} km'),
-                        );
-                      },
-                    ),
-            ),
+            if (state.activityHistory.isEmpty)
+              const EmptyStateView(
+                title: 'No activity history',
+                subtitle: 'Complete your first scenario to unlock records.',
+              )
+            else
+              ...state.activityHistory.map(
+                (activity) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    tileColor: scheme.surfaceContainer,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    leading: Icon(Icons.history, color: scheme.primary),
+                    title: Text('${activity.activityType} • ${activity.durationSeconds ~/ 60} min'),
+                    subtitle: Text('${activity.distanceKm.toStringAsFixed(1)} km'),
+                  ),
+                ),
+              ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
               onPressed: state.logout,
