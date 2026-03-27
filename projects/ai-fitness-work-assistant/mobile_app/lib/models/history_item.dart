@@ -42,14 +42,14 @@ class MusicTaskHistoryItem {
   });
 
   factory MusicTaskHistoryItem.fromJson(Map<String, dynamic> json) {
-    DateTime? _parseTimestamp(dynamic value) {
+    DateTime? parseTimestamp(dynamic value) {
       if (value == null) return null;
       if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
       if (value is String) return DateTime.tryParse(value);
       return null;
     }
 
-    final createdAt = _parseTimestamp(json['created_at']) ?? DateTime.now();
+    final createdAt = parseTimestamp(json['created_at']) ?? DateTime.now();
     return MusicTaskHistoryItem(
       id: json['id'] as String,
       status: json['status'] as String,
@@ -58,7 +58,7 @@ class MusicTaskHistoryItem {
       streamUrl: json['stream_url'] as String?,
       errorMessage: json['error_message'] as String?,
       createdAt: createdAt,
-      completedAt: _parseTimestamp(json['completed_at']),
+      completedAt: parseTimestamp(json['completed_at']),
     );
   }
 }

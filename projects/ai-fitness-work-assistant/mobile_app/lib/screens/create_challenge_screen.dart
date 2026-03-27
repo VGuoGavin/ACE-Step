@@ -39,7 +39,7 @@ class _CreateChallengeScreenState extends State<CreateChallengeScreen> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: _type,
+            initialValue: _type,
             items: types
                 .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                 .toList(),
@@ -60,11 +60,14 @@ class _CreateChallengeScreenState extends State<CreateChallengeScreen> {
           ),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
-            value: _distribution,
+            initialValue: _distribution,
             items: const [
               DropdownMenuItem(value: 'Top 3', child: Text('Top 3')),
               DropdownMenuItem(value: 'Top 10', child: Text('Top 10')),
-              DropdownMenuItem(value: 'All qualifiers', child: Text('All qualifiers')),
+              DropdownMenuItem(
+                value: 'All qualifiers',
+                child: Text('All qualifiers'),
+              ),
             ],
             onChanged: (value) =>
                 setState(() => _distribution = value ?? _distribution),
@@ -87,7 +90,9 @@ class _CreateChallengeScreenState extends State<CreateChallengeScreen> {
           FilledButton(
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Challenge published (demo flow).')),
+                const SnackBar(
+                  content: Text('Challenge published (demo flow).'),
+                ),
               );
               Navigator.of(context).pop();
             },

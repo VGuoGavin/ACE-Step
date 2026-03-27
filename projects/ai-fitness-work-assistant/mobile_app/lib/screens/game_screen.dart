@@ -69,7 +69,7 @@ class GameScreen extends StatelessWidget {
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: tabs.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
                 itemBuilder: (_, i) => Chip(
                   label: Text(tabs[i]),
                   backgroundColor: i == 0
@@ -83,7 +83,8 @@ class GameScreen extends StatelessWidget {
               child: challenges.isEmpty
                   ? const EmptyStateView(
                       title: 'No active challenges',
-                      subtitle: 'Create a new event and start community engagement.',
+                      subtitle:
+                          'Create a new event and start community engagement.',
                     )
                   : ListView.builder(
                       itemCount: challenges.length,
@@ -172,7 +173,9 @@ class GameScreen extends StatelessWidget {
               label: const Text('Join featured challenge'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: scheme.primary,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
                 padding: const EdgeInsets.symmetric(vertical: 16),
               ),
             ),

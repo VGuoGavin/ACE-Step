@@ -28,50 +28,79 @@ class _AuthScreenState extends State<AuthScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF111017),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 24),
-                  Text(
-                    'Welcome back',
-                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+    final baseTheme = Theme.of(context);
+    return Theme(
+      data: baseTheme.copyWith(
+        tabBarTheme: baseTheme.tabBarTheme.copyWith(
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          indicatorColor: Colors.white,
+        ),
+        inputDecorationTheme: baseTheme.inputDecorationTheme.copyWith(
+          labelStyle: const TextStyle(color: Colors.white70),
+          hintStyle: const TextStyle(color: Colors.white54),
+          filled: true,
+          fillColor: Colors.white10,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Colors.white24),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Colors.white24),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: Colors.white70),
+          ),
+        ),
+      ),
+      child: Scaffold(
+        backgroundColor: const Color(0xFF111017),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 24),
+                    Text(
+                      'Welcome back',
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'AFWA • Focus like a pro',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
-                  ),
-                  const SizedBox(height: 24),
-                  TabBar(
-                    controller: _tabs,
-                    tabs: const [
-                      Tab(text: 'Log In'),
-                      Tab(text: 'Sign Up'),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Expanded(
-                    child: TabBarView(
+                    const SizedBox(height: 8),
+                    Text(
+                      'AFWA • Focus like a pro',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(color: Colors.white70),
+                    ),
+                    const SizedBox(height: 24),
+                    TabBar(
                       controller: _tabs,
-                      children: [
-                        _LoginForm(state: widget.state),
-                        _SignupForm(state: widget.state),
+                      tabs: const [
+                        Tab(text: 'Log In'),
+                        Tab(text: 'Sign Up'),
                       ],
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: TabBarView(
+                        controller: _tabs,
+                        children: [
+                          _LoginForm(state: widget.state),
+                          _SignupForm(state: widget.state),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -115,11 +144,13 @@ class _LoginFormState extends State<_LoginForm> {
       children: [
         TextField(
           controller: _email,
+          style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(labelText: 'Email'),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _password,
+          style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(labelText: 'Password'),
           obscureText: true,
         ),
@@ -130,7 +161,7 @@ class _LoginFormState extends State<_LoginForm> {
         ),
         if (error.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(error, style: const TextStyle(color: Colors.red)),
+          Text(error, style: const TextStyle(color: Colors.redAccent)),
         ],
       ],
     );
@@ -183,6 +214,7 @@ class _SignupFormState extends State<_SignupForm> {
       children: [
         TextField(
           controller: _displayName,
+          style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(
             labelText: 'Display Name (optional)',
           ),
@@ -190,17 +222,20 @@ class _SignupFormState extends State<_SignupForm> {
         const SizedBox(height: 12),
         TextField(
           controller: _email,
+          style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(labelText: 'Email'),
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _password,
+          style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(labelText: 'Password'),
           obscureText: true,
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _confirm,
+          style: const TextStyle(color: Colors.white),
           decoration: const InputDecoration(labelText: 'Confirm Password'),
           obscureText: true,
         ),
@@ -211,7 +246,7 @@ class _SignupFormState extends State<_SignupForm> {
         ),
         if (error.isNotEmpty) ...[
           const SizedBox(height: 10),
-          Text(error, style: const TextStyle(color: Colors.red)),
+          Text(error, style: const TextStyle(color: Colors.redAccent)),
         ],
       ],
     );

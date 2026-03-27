@@ -90,7 +90,7 @@ class HomeScreen extends StatelessWidget {
                   crossAxisCount: 2,
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  childAspectRatio: 0.95,
+                  mainAxisExtent: 240,
                 ),
                 itemBuilder: (_, index) =>
                     _buildScenarioCard(context, scenarios[index]),
@@ -160,7 +160,11 @@ class HomeScreen extends StatelessWidget {
             const Spacer(),
             Text(
               data.title,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: Colors.white,
+              ),
             ),
             Text(
               data.subtitle,
@@ -173,17 +177,20 @@ class HomeScreen extends StatelessWidget {
               'Default: ${data.prompt}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white70, fontSize: 12),
+              style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
             const SizedBox(height: 12),
-            ElevatedButton(
-              onPressed: () => _openScenario(context, data),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black,
-                shape: const StadiumBorder(),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonal(
+                onPressed: () => _openScenario(context, data),
+                style: FilledButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.black26,
+                  shape: const StadiumBorder(),
+                ),
+                child: const Text('Start'),
               ),
-              child: const Text('Start'),
             ),
           ],
         ),

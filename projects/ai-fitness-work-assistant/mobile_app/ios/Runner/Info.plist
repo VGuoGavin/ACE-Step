@@ -66,5 +66,11 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Allow access to your photos so you can set a profile picture.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Allow access to your microphone so you can speak music descriptions.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Allow access to your location so we can track your running route.</string>
 </dict>
 </plist>

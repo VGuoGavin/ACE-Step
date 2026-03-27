@@ -80,7 +80,8 @@ class _ChatScreenState extends State<ChatScreen> {
             child: _messages.isEmpty
                 ? EmptyStateView(
                     title: 'No conversation yet',
-                    subtitle: 'Start by asking the AI for music or daily support.',
+                    subtitle:
+                        'Start by asking the AI for music or daily support.',
                     actionLabel: 'Generate running music',
                     onAction: () => _sendPrompt('Generate running music'),
                   )
@@ -90,7 +91,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     itemBuilder: (_, index) {
                       final message = _messages[index];
                       return Align(
-                        alignment: message.isUser ? Alignment.centerRight : Alignment.centerLeft,
+                        alignment: message.isUser
+                            ? Alignment.centerRight
+                            : Alignment.centerLeft,
                         child: Container(
                           margin: const EdgeInsets.symmetric(vertical: 4),
                           padding: const EdgeInsets.all(12),
@@ -118,7 +121,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                   spacing: 8,
                                   children: [
                                     OutlinedButton(
-                                      onPressed: () => _sendPrompt('Generate running music'),
+                                      onPressed: () =>
+                                          _sendPrompt('Generate running music'),
                                       child: const Text('Play Music'),
                                     ),
                                     OutlinedButton(
@@ -149,7 +153,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 label: Text(_quickPrompts[i]),
                 onPressed: () => _sendPrompt(_quickPrompts[i]),
               ),
-              separatorBuilder: (_, __) => const SizedBox(width: 8),
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemCount: _quickPrompts.length,
             ),
           ),

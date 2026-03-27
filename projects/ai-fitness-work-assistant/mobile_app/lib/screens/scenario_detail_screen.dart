@@ -1,16 +1,22 @@
-import 'dart:math';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import '../state/app_state.dart';
 import '../widgets/app_cards.dart';
 import '../widgets/ui_states.dart';
+import 'running_session_screen.dart';
 import 'scenario_data.dart';
 
 class ScenarioDetailScreen extends StatefulWidget {
   final AppState state;
   final ScenarioCardData scenario;
-  const ScenarioDetailScreen({super.key, required this.state, required this.scenario});
+  const ScenarioDetailScreen({
+    super.key,
+    required this.state,
+    required this.scenario,
+  });
 
   @override
   State<ScenarioDetailScreen> createState() => _ScenarioDetailScreenState();
@@ -21,8 +27,12 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
   late double _bpm;
   late double _duration;
   bool _instrumental = true;
-  bool _sessionLive = false;
-  bool _sessionFinished = false;
+  bool _useCustomPrompt = false;
+  bool _customizeExpanded = false;
+
+  final stt.SpeechToText _speech = stt.SpeechToText();
+  bool _speechInitialized = false;
+  bool _isListening = false;
 
   @override
   void initState() {
@@ -34,27 +44,164 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
 
   @override
   void dispose() {
+    if (_isListening) {
+      _speech.stop();
+    }
     _promptController.dispose();
     super.dispose();
   }
 
-  Future<void> _generate() async {
+  String get _effectivePrompt {
+    final typed = _promptController.text.trim();
+    if (_useCustomPrompt && typed.isNotEmpty) return typed;
+    return widget.scenario.prompt;
+  }
+
+  String get _activityType {
+    switch (widget.scenario.title.trim().toLowerCase()) {
+      case 'running':
+        return 'running';
+      case 'reading':
+        return 'reading';
+      case 'work':
+        return 'working';
+      case 'workout':
+        // Backend currently supports running/reading/working only.
+        // Treat workout as a running-type activity for now.
+        return 'running';
+      default:
+        return 'working';
+    }
+  }
+
+  bool get _isRunningScenario =>
+      widget.scenario.title.trim().toLowerCase() == 'running';
+  bool get _isCurrentScenarioActive =>
+      widget.state.hasActiveSession &&
+      (widget.state.activeSessionScenario ?? '') == widget.scenario.title;
+  ScenarioSessionState get _sessionState =>
+      widget.state.sessionStateFor(widget.scenario.title);
+
+  Future<void> _requestMusic() async {
     await widget.state.requestMusic(
-      prompt: _promptController.text.trim(),
+      prompt: _effectivePrompt,
       mode: widget.scenario.title.toLowerCase(),
       mood: widget.scenario.mood,
       bpm: _bpm.round(),
       durationSeconds: _duration.round(),
       instrumental: _instrumental,
     );
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Generation queued')), 
+  }
+
+  void _prepareMusic() {
+    unawaited(_requestMusic());
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Music request submitted')));
+  }
+
+  Future<void> _onStartPressed() async {
+    final anotherSessionActive = widget.state.hasActiveSession &&
+        (widget.state.activeSessionScenario ?? '') != widget.scenario.title;
+    if (anotherSessionActive) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Another session is active: ${widget.state.activeSessionScenario}. Finish it first.',
+          ),
+        ),
+      );
+      return;
+    }
+
+    widget.state.markMusicPrepared(widget.scenario.title);
+    _prepareMusic();
+
+    if (!_isRunningScenario) {
+      // Non-running scenarios keep in-page flow.
+      return;
+    }
+
+    await widget.state.startActivity(
+      _activityType,
+      scenarioTitle: widget.scenario.title,
+    );
+    await _openRunningSession();
+  }
+
+  Future<void> _onResumePressed() async {
+    if (_isRunningScenario && _isCurrentScenarioActive) {
+      await _openRunningSession();
+      return;
+    }
+    if (widget.state.currentActivityId != null) return;
+    await widget.state.startActivity(
+      _activityType,
+      scenarioTitle: widget.scenario.title,
+    );
+  }
+
+  Future<void> _openRunningSession() async {
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => RunningSessionScreen(
+          state: widget.state,
+          scenario: widget.scenario,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onFinishPressed() async {
+    await widget.state.stopActivity();
+  }
+
+  Future<void> _initSpeechIfNeeded() async {
+    if (_speechInitialized) return;
+    _speechInitialized = true;
+    await _speech.initialize(onStatus: (_) {}, onError: (_) {});
+  }
+
+  Future<void> _toggleListening() async {
+    if (!_customizeExpanded) return;
+
+    if (_isListening) {
+      await _speech.stop();
+      setState(() => _isListening = false);
+      return;
+    }
+
+    await _initSpeechIfNeeded();
+    if (!mounted) return;
+    if (!_speech.isAvailable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Speech recognition not available')),
+      );
+      return;
+    }
+
+    setState(() => _isListening = true);
+    await _speech.listen(
+      listenMode: stt.ListenMode.dictation,
+      localeId: 'zh_CN',
+      onResult: (result) {
+        final words = result.recognizedWords.trim();
+        if (words.isEmpty) return;
+        setState(() {
+          _promptController.text = words;
+          _promptController.selection = TextSelection.collapsed(
+            offset: words.length,
+          );
+        });
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final bool activityLive = widget.state.currentActivityId != null;
     return Scaffold(
       backgroundColor: scheme.surface,
       appBar: AppBar(
@@ -70,16 +217,10 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
           _buildHeader(),
           const SizedBox(height: 20),
           _buildNowPlaying(),
-          const SizedBox(height: 24),
-          _buildEditor(),
-          const SizedBox(height: 12),
-          _buildQuickTags(),
-          const SizedBox(height: 24),
-          _buildSliders(),
-          const SizedBox(height: 20),
-          _buildActivityStatus(),
-          const SizedBox(height: 20),
-          _buildInstrumentalToggle(),
+          const SizedBox(height: 16),
+          _buildDefaultMusicSettings(),
+          const SizedBox(height: 8),
+          _buildCustomizeSection(),
           const SizedBox(height: 20),
           _buildActionBar(),
           const SizedBox(height: 20),
@@ -89,12 +230,12 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
               widget.state.musicRequestStatus.toLowerCase().startsWith('error'))
             ErrorStateView(
               subtitle: widget.state.musicRequestStatus,
-              onRetry: _generate,
+              onRetry: _prepareMusic,
             ),
-          if (!_sessionLive && !_sessionFinished)
+          if (!activityLive && !_sessionState.finished)
             const PermissionStateView(permissionName: 'Location / Microphone'),
           const SizedBox(height: 12),
-          if (_sessionFinished) _buildCompletionSummary(),
+          if (_sessionState.finished) _buildCompletionSummary(),
         ],
       ),
     );
@@ -105,7 +246,10 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
         gradient: LinearGradient(
-          colors: [widget.scenario.accent.withOpacity(0.4), widget.scenario.accent],
+          colors: [
+            widget.scenario.accent.withOpacity(0.4),
+            widget.scenario.accent,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -122,9 +266,18 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Text(widget.scenario.title,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Colors.white)),
-          Text(widget.scenario.subtitle, style: const TextStyle(color: Colors.white70)),
+          Text(
+            widget.scenario.title,
+            style: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+          ),
+          Text(
+            widget.scenario.subtitle,
+            style: const TextStyle(color: Colors.white70),
+          ),
         ],
       ),
     );
@@ -137,26 +290,113 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
     return AIMusicCard(
       title: 'AI Music Module',
       subtitle: status,
-      onGenerate: _generate,
+      onGenerate: _prepareMusic,
     );
   }
 
-  Widget _buildEditor() {
-    return TextField(
-      controller: _promptController,
-      maxLines: 4,
-      decoration: InputDecoration(
-        filled: true,
-        fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(18)),
-        labelText: 'Describe the soundtrack you want',
+  Widget _buildDefaultMusicSettings() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+        borderRadius: BorderRadius.circular(16),
       ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Default music',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            widget.scenario.prompt,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 10),
+          SwitchListTile(
+            title: const Text('Instrumental only'),
+            value: _instrumental,
+            onChanged: (value) => setState(() => _instrumental = value),
+            activeThumbColor: widget.scenario.accent,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCustomizeSection() {
+    return ExpansionTile(
+      initiallyExpanded: false,
+      onExpansionChanged: (expanded) {
+        setState(() {
+          _customizeExpanded = expanded;
+          _useCustomPrompt = expanded;
+          if (!expanded) {
+            _promptController.text = widget.scenario.prompt;
+            if (_isListening) {
+              _speech.stop();
+              _isListening = false;
+            }
+          }
+        });
+      },
+      leading: Icon(Icons.tune, color: widget.scenario.accent),
+      title: const Text('Customize'),
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+          child: TextField(
+            controller: _promptController,
+            maxLines: 4,
+            decoration: InputDecoration(
+              filled: true,
+              fillColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              labelText: 'Describe the soundtrack you want',
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: _isListening ? 'Stop voice input' : 'Voice input',
+                onPressed: _toggleListening,
+                icon: Icon(
+                  _isListening ? Icons.mic : Icons.mic_none,
+                  color: widget.scenario.accent,
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  _isListening ? 'Listening...' : 'Tap mic and speak',
+                  style: TextStyle(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: _buildQuickTags(),
+        ),
+      ],
     );
   }
 
   Widget _buildQuickTags() {
     final tagsByScenario = {
-      'Running': ['Energetic', 'Motivational', 'Fast BPM'],
+      'Running': ['Energetic', 'Motivational', 'Fast tempo'],
       'Workout': ['HIIT', 'Strength', 'Cardio', 'Bass'],
       'Work': ['Deep Focus', 'Pomodoro', 'Calm'],
       'Reading': ['Piano', 'Ambient', 'Nature', 'White Noise'],
@@ -169,13 +409,16 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
           .map(
             (tag) => ActionChip(
               label: Text(tag),
-              onPressed: () => setState(() => _promptController.text = '$tag ${_promptController.text}'),
+              onPressed: () => setState(
+                () => _promptController.text = '$tag ${_promptController.text}',
+              ),
             ),
           )
           .toList(),
     );
   }
 
+  // ignore: unused_element
   Widget _buildSliders() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,35 +446,21 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
     );
   }
 
+  // ignore: unused_element
   Widget _buildInstrumentalToggle() {
     return SwitchListTile(
       title: const Text('Instrumental only'),
       value: _instrumental,
       onChanged: (value) => setState(() => _instrumental = value),
-      activeColor: widget.scenario.accent,
+      activeThumbColor: widget.scenario.accent,
     );
   }
 
-  Widget _buildActivityStatus() {
-    final random = Random();
-    final metricA = widget.scenario.title == 'Running'
-        ? '${(2 + random.nextDouble() * 5).toStringAsFixed(1)} km'
-        : '${15 + random.nextInt(35)} min';
-    final metricB = widget.scenario.title == 'Running'
-        ? '${(4 + random.nextDouble() * 3).toStringAsFixed(1)} m/km'
-        : '${40 + random.nextInt(55)}%';
-    return Row(
-      children: [
-        _metric('Session', _sessionLive ? 'Live' : 'Ready'),
-        _metric('Progress', metricB),
-        _metric(
-          widget.scenario.title == 'Running' ? 'Distance' : 'Duration',
-          metricA,
-        ),
-      ],
-    );
-  }
+  // Removed session/progress/distance UI in favor of Start/Resume/Finish actions.
+  // ignore: unused_element
+  Widget _buildActivityStatus() => const SizedBox.shrink();
 
+  // ignore: unused_element
   Widget _metric(String label, String value) => Expanded(
     child: Padding(
       padding: const EdgeInsets.only(right: 8),
@@ -240,33 +469,95 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
   );
 
   Widget _buildActionBar() {
+    final activityLive = widget.state.currentActivityId != null;
+    final runningSessionLinkVisible = _isRunningScenario && _isCurrentScenarioActive;
+
+    if (runningSessionLinkVisible) {
+      return Row(
+        children: [
+          Expanded(
+            child: FilledButton(
+              onPressed: _openRunningSession,
+              child: const Text('Open Running Session'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_sessionState.finished) {
+      return Row(
+        children: [
+          Expanded(
+            child: FilledButton(
+              onPressed: () async {
+                widget.state.resetScenarioSession(widget.scenario.title);
+                await _onStartPressed();
+              },
+              child: const Text('Start'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // Spec: Start -> becomes Resume -> shows Resume + Finish.
+    if (!activityLive) {
+      if (!_sessionState.musicPrepared) {
+        return Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                onPressed: _onStartPressed,
+                child: const Text('Start'),
+              ),
+            ),
+          ],
+        );
+      }
+
+      return Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _onResumePressed,
+              child: const Text('Resume'),
+            ),
+          ),
+        ],
+      );
+    }
+
+    // If another scenario is active, disable controls here.
+    if ((widget.state.activeSessionScenario ?? '') != widget.scenario.title) {
+      return Row(
+        children: [
+          Expanded(
+            child: FilledButton(
+              onPressed: null,
+              child: Text(
+                'In session: ${widget.state.activeSessionScenario}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Row(
       children: [
         Expanded(
-          child: FilledButton(
-            onPressed: () => setState(() {
-              _sessionLive = true;
-              _sessionFinished = false;
-            }),
-            child: const Text('Start'),
+          child: OutlinedButton(
+            onPressed: _onResumePressed,
+            child: const Text('Resume'),
           ),
         ),
         const SizedBox(width: 8),
         Expanded(
           child: OutlinedButton(
-            onPressed: _sessionLive
-                ? () => setState(() => _sessionLive = false)
-                : null,
-            child: Text(_sessionLive ? 'Pause' : 'Resume'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: () => setState(() {
-              _sessionLive = false;
-              _sessionFinished = true;
-            }),
+            onPressed: _onFinishPressed,
             child: const Text('Finish'),
           ),
         ),
@@ -284,7 +575,10 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Completion summary', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text(
+            'Completion summary',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 6),
           Text('${widget.scenario.title} session saved successfully.'),
           const SizedBox(height: 4),

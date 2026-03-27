@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../state/app_state.dart';
 import 'chat_screen.dart';
@@ -42,7 +43,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         data: NavigationBarThemeData(
           backgroundColor: scheme.surfaceContainer,
           indicatorColor: scheme.primary.withOpacity(0.16),
-          labelTextStyle: MaterialStateProperty.resolveWith(
+          labelTextStyle: WidgetStateProperty.resolveWith(
             (states) => const TextStyle(fontWeight: FontWeight.w600),
           ),
         ),
@@ -131,6 +132,17 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
     if (_currentIndex == -1) {
       _currentIndex = history.length - 1;
     }
+    if (!mounted) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    final isBuilding = phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.transientCallbacks;
+    if (isBuilding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {});
+      });
+      return;
+    }
     setState(() {});
   }
 
@@ -152,12 +164,13 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Playback unavailable right now.')), 
+        const SnackBar(content: Text('Playback unavailable right now.')),
       );
     }
   }
 
-  String _resolveStreamUrl(String url) => url.replaceFirst('host.docker.internal', '127.0.0.1');
+  String _resolveStreamUrl(String url) =>
+      url.replaceFirst('host.docker.internal', '127.0.0.1');
 
   @override
   Widget build(BuildContext context) {
@@ -174,16 +187,12 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
             constraints.maxHeight - playerHeight - 110,
           );
 
-          final maxX =
-              (constraints.maxWidth - playerWidth - edgePadding).clamp(
-                    edgePadding,
-                    double.infinity,
-                  );
-          final maxY =
-              (constraints.maxHeight - playerHeight - edgePadding).clamp(
-                    edgePadding,
-                    double.infinity,
-                  );
+          final maxX = (constraints.maxWidth - playerWidth - edgePadding).clamp(
+            edgePadding,
+            double.infinity,
+          );
+          final maxY = (constraints.maxHeight - playerHeight - edgePadding)
+              .clamp(edgePadding, double.infinity);
           _position = Offset(
             _position!.dx.clamp(edgePadding, maxX),
             _position!.dy.clamp(edgePadding, maxY),
@@ -208,7 +217,9 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                     height: playerHeight,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surfaceContainerHighest,
                       borderRadius: BorderRadius.circular(30),
                       boxShadow: [
                         BoxShadow(
@@ -224,9 +235,9 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                           onPressed: history.isEmpty
                               ? null
                               : () => _playIndex(
-                                    (_currentIndex - 1 + history.length) %
-                                        history.length,
-                                  ),
+                                  (_currentIndex - 1 + history.length) %
+                                      history.length,
+                                ),
                           icon: const Icon(Icons.skip_previous),
                         ),
                         IconButton(
@@ -250,8 +261,8 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                           onPressed: history.isEmpty
                               ? null
                               : () => _playIndex(
-                                    (_currentIndex + 1) % history.length,
-                                  ),
+                                  (_currentIndex + 1) % history.length,
+                                ),
                           icon: const Icon(Icons.skip_next),
                         ),
                       ],

@@ -203,7 +203,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: DropdownButtonFormField<String>(
-                          value: _selectedMode,
+                          initialValue: _selectedMode,
                           items: const [
                             DropdownMenuItem(
                               value: 'working',
@@ -223,8 +223,9 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                             border: OutlineInputBorder(),
                           ),
                           onChanged: (value) {
-                            if (value != null)
+                            if (value != null) {
                               setState(() => _selectedMode = value);
+                            }
                           },
                         ),
                       ),
@@ -362,7 +363,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                     )
                   : ListView.separated(
                       itemCount: history.length,
-                      separatorBuilder: (_, __) =>
+                      separatorBuilder: (_, _) =>
                           const Divider(color: Colors.white12),
                       itemBuilder: (_, index) =>
                           _buildHistoryTile(history[index], context),
@@ -384,7 +385,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: _savedTracks.length,
-                separatorBuilder: (_, __) =>
+                separatorBuilder: (_, _) =>
                     const Divider(color: Colors.white12),
                 itemBuilder: (_, index) {
                   final path = _savedTracks[index];

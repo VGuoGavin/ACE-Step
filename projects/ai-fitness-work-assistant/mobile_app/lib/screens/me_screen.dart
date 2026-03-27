@@ -1,18 +1,47 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../state/app_state.dart';
 import '../widgets/ui_states.dart';
 import 'history_screen.dart';
 import 'wallet_screen.dart';
 
-class MeScreen extends StatelessWidget {
+class MeScreen extends StatefulWidget {
   final AppState state;
   const MeScreen({super.key, required this.state});
 
   @override
+  State<MeScreen> createState() => _MeScreenState();
+}
+
+class _MeScreenState extends State<MeScreen> {
+  final ImagePicker _picker = ImagePicker();
+
+  Future<void> _pickProfileImage() async {
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      widget.state.setProfileImagePath(file.path);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open photo library')),
+      );
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final session = state.session;
+    final session = widget.state.session;
+    final subtitleColor = scheme.onSurfaceVariant;
+    final imagePath = widget.state.profileImagePath;
+    final avatarImage = imagePath != null ? FileImage(File(imagePath)) : null;
     return Scaffold(
       backgroundColor: scheme.surface,
       appBar: AppBar(
@@ -26,20 +55,63 @@ class MeScreen extends StatelessWidget {
           children: [
             Row(
               children: [
-                CircleAvatar(
-                  radius: 32,
-                  backgroundColor: Colors.white12,
-                  child: const Icon(Icons.person, size: 32),
+                GestureDetector(
+                  onTap: _pickProfileImage,
+                  child: Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 32,
+                        backgroundColor: scheme.surfaceContainerHighest,
+                        backgroundImage: avatarImage,
+                        child: avatarImage == null
+                            ? Icon(
+                                Icons.person,
+                                size: 32,
+                                color: scheme.onSurfaceVariant,
+                              )
+                            : null,
+                      ),
+                      Positioned(
+                        right: -2,
+                        bottom: -2,
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.edit,
+                            size: 14,
+                            color: scheme.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(session?.userId ?? 'Rookie',
-                        style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    Text('AI Sports & Productivity', style: TextStyle(color: Colors.white54)),
-                  ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        session?.userId ?? 'Rookie',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Tap avatar to upload profile photo',
+                        style: TextStyle(color: subtitleColor),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -48,7 +120,10 @@ class MeScreen extends StatelessWidget {
             _buildMetric(context, 'Focus balance', '72% composed'),
             _buildMetric(context, 'Running distance', '31.4 km'),
             const SizedBox(height: 16),
-            const Text('Wallet', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              'Wallet',
+              style: TextStyle(fontWeight: FontWeight.w700, color: scheme.onSurface),
+            ),
             const SizedBox(height: 8),
             Container(
               padding: const EdgeInsets.all(14),
@@ -56,12 +131,26 @@ class MeScreen extends StatelessWidget {
                 color: scheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.account_balance_wallet_outlined),
-                  SizedBox(width: 10),
-                  Expanded(child: Text('Available balance')),
-                  Text('\$256.00', style: TextStyle(fontWeight: FontWeight.w700)),
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Available balance',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                  Text(
+                    '\$256.00',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: scheme.onSurface,
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -72,7 +161,7 @@ class MeScreen extends StatelessWidget {
               title: 'Full history center',
               subtitle: 'Running, workout, work, reading, and music logs',
               onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(builder: (_) => HistoryScreen(state: state)),
+                MaterialPageRoute(builder: (_) => HistoryScreen(state: widget.state)),
               ),
             ),
             _entryTile(
@@ -92,15 +181,18 @@ class MeScreen extends StatelessWidget {
               onTap: () {},
             ),
             const SizedBox(height: 12),
-            const Text('Activity history', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              'Activity history',
+              style: TextStyle(fontWeight: FontWeight.w700, color: scheme.onSurface),
+            ),
             const SizedBox(height: 8),
-            if (state.activityHistory.isEmpty)
+            if (widget.state.activityHistory.isEmpty)
               const EmptyStateView(
                 title: 'No activity history',
                 subtitle: 'Complete your first scenario to unlock records.',
               )
             else
-              ...state.activityHistory.map(
+              ...widget.state.activityHistory.map(
                 (activity) => Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: ListTile(
@@ -115,7 +207,7 @@ class MeScreen extends StatelessWidget {
               ),
             const SizedBox(height: 12),
             ElevatedButton.icon(
-              onPressed: state.logout,
+              onPressed: widget.state.logout,
               icon: const Icon(Icons.logout),
               label: const Text('Sign out'),
               style: ElevatedButton.styleFrom(
@@ -140,8 +232,17 @@ class MeScreen extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: const TextStyle(color: Colors.white54)),
-            Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+            Text(
+              label,
+              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+            ),
+            Text(
+              value,
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
           ],
         ),
       );
