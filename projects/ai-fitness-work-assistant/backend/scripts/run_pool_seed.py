@@ -24,7 +24,7 @@ def load_prompts() -> List[PoolPrompt]:
     return [PoolPrompt(**item) for item in data]
 
 
-def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 420):
+def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 600):
     deadline = time.time() + timeout
     headers = {
         "Authorization": f"Bearer {token}",
@@ -33,9 +33,11 @@ def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 420
         resp = client.get(f"/music/tasks/{task_id}", headers=headers)
         resp.raise_for_status()
         body = resp.json()
-        if body["status"] == "completed":
+        status = body.get("status")
+        print(f"  task {task_id} status={status}")
+        if status == "completed":
             return body
-        if body["status"] == "failed":
+        if status == "failed":
             raise RuntimeError(f"Task {task_id} failed: {body['error_message']}")
         time.sleep(3)
     raise TimeoutError(f"Task {task_id} did not complete in time")
