@@ -45,7 +45,7 @@ def seed_pool(base_url: str, token: str, user_id: str, limit: int | None = None)
     prompts = load_prompts()
     if limit:
         prompts = prompts[:limit]
-    client = httpx.Client(base_url=base_url.rstrip("/"), timeout=60)
+    client = httpx.Client(base_url=base_url.rstrip("/"), timeout=180)
     headers = {
         "Authorization": f"Bearer {token}",
     }
@@ -62,7 +62,15 @@ def seed_pool(base_url: str, token: str, user_id: str, limit: int | None = None)
             "pool_name": prompt.name,
         }
         print(f"Generating {prompt.name} (mode={prompt.scenario}, bpm={prompt.bpm})")
-        res = client.post("/music/generate", json=payload, headers=headers)
+        for attempt in range(3):
+            try:
+                res = client.post("/music/generate", json=payload, headers=headers)
+                break
+            except httpx.ReadTimeout:
+                print(f"  timeout on {prompt.name}, retry {attempt + 1}")
+                res = None
+        if res is None:
+            raise RuntimeError(f"Timed out generating {prompt.name}")
         if res.status_code >= 400:
             print(f"  failed {prompt.name} -> {res.status_code} {res.text}")
             res.raise_for_status()
