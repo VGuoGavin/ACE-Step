@@ -1,0 +1,92 @@
+import json
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import List
+
+import httpx
+
+POOL_PROMPTS = Path(__file__).resolve().parent / "pool_prompts.json"
+
+
+@dataclass
+class PoolPrompt:
+    name: str
+    scenario: str
+    mood: str
+    bpm: int
+    duration_seconds: int
+    description: str
+
+
+def load_prompts() -> List[PoolPrompt]:
+    data = json.loads(POOL_PROMPTS.read_text())
+    return [PoolPrompt(**item) for item in data]
+
+
+def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 420):
+    deadline = time.time() + timeout
+    headers = {
+        "Authorization": f"Bearer {token}",
+    }
+    while time.time() < deadline:
+        resp = client.get(f"/music/tasks/{task_id}", headers=headers)
+        resp.raise_for_status()
+        body = resp.json()
+        if body["status"] == "completed":
+            return body
+        if body["status"] == "failed":
+            raise RuntimeError(f"Task {task_id} failed: {body['error_message']}")
+        time.sleep(3)
+    raise TimeoutError(f"Task {task_id} did not complete in time")
+
+
+def seed_pool(base_url: str, token: str, user_id: str):
+    prompts = load_prompts()
+    client = httpx.Client(base_url=base_url.rstrip("/"))
+    headers = {
+        "Authorization": f"Bearer {token}",
+    }
+    results = []
+    for prompt in prompts:
+        payload = {
+            "user_id": user_id,
+            "mode": prompt.scenario,
+            "mood": prompt.mood,
+            "instrumental": True,
+            "bpm": prompt.bpm,
+            "duration_seconds": prompt.duration_seconds,
+            "description": f"{prompt.name}: {prompt.description}",
+            "pool_name": prompt.name,
+        }
+        print(f"Generating {prompt.name} (mode={prompt.scenario}, bpm={prompt.bpm})")
+        res = client.post("/music/generate", json=payload, headers=headers)
+        if res.status_code >= 400:
+            print(f"  failed {prompt.name} -> {res.status_code} {res.text}")
+            res.raise_for_status()
+        body = res.json()
+        if body.get("from_pool") and body.get("pool_entry"):
+            print(f"  served from pool: {body['pool_entry']['stream_url']}")
+            results.append((prompt.name, body["pool_entry"]["stream_url"]))
+            continue
+        task_id = body["task_id"]
+        task_info = poll_task(task_id, client, token)
+        results.append((prompt.name, task_info["stream_url"]))
+        print(f"  completed {prompt.name} -> {task_info['stream_url']}")
+    return results
+
+
+def main():
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Seed the ACE-Step music pool")
+    parser.add_argument("--base-url", default="http://127.0.0.1:8000")
+    parser.add_argument("--token", required=True)
+    parser.add_argument("--user", required=True)
+    args = parser.parse_args()
+
+    seed_pool(args.base_url, args.token, args.user)
+
+
+if __name__ == "__main__":
+    main()

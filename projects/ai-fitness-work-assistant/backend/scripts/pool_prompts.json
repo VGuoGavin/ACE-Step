@@ -1,0 +1,34 @@
+[
+  {
+    "name": "Morning Sprint",
+    "scenario": "running",
+    "mood": "energized",
+    "bpm": 140,
+    "duration_seconds": 60,
+    "description": "Fast-paced running mix with bright synths and punchy drums to kick off the day."
+  },
+  {
+    "name": "Circuit Drive",
+    "scenario": "running",
+    "mood": "driven",
+    "bpm": 130,
+    "duration_seconds": 75,
+    "description": "Aggressive circuit music with sharp percussion and bold bass hits."
+  },
+  {
+    "name": "Deep Focus Flow",
+    "scenario": "work",
+    "mood": "focused",
+    "bpm": 110,
+    "duration_seconds": 90,
+    "description": "Minimal, atmospheric palette with steady pulse for deep coding flow."
+  },
+  {
+    "name": "Cozy Reading Lounge",
+    "scenario": "reading",
+    "mood": "calm",
+    "bpm": 65,
+    "duration_seconds": 45,
+    "description": "Warm acoustic textures with gentle Rhodes pads for an afternoon read."
+  }
+]

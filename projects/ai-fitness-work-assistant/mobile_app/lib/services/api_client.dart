@@ -24,6 +24,36 @@ class ApiException implements Exception {
   String toString() => 'ApiException($statusCode $method $url): $message';
 }
 
+class MusicGenerateResult {
+  final String taskId;
+  final String prompt;
+  final String provider;
+  final bool fromPool;
+  final String? poolStreamUrl;
+  final String? poolName;
+
+  MusicGenerateResult({
+    required this.taskId,
+    required this.prompt,
+    required this.provider,
+    required this.fromPool,
+    this.poolStreamUrl,
+    this.poolName,
+  });
+
+  factory MusicGenerateResult.fromJson(Map<String, dynamic> json) {
+    final pool = json['pool_entry'] as Map<String, dynamic>?;
+    return MusicGenerateResult(
+      taskId: json['task_id'] as String,
+      prompt: json['prompt'] as String,
+      provider: json['provider'] as String,
+      fromPool: json['from_pool'] as bool,
+      poolStreamUrl: pool?['stream_url'] as String?,
+      poolName: pool?['name'] as String?,
+    );
+  }
+}
+
 class ApiClient {
   static const String _defaultBaseUrl = 'http://127.0.0.1:8000';
   static const String _rawBaseUrl = String.fromEnvironment(
@@ -45,7 +75,11 @@ class ApiClient {
 
   Uri _uri(String path) => Uri.parse('$baseUrl$path');
 
-  Never _throwIfError(http.Response res, {required String method, required Uri url}) {
+  Never _throwIfError(
+    http.Response res, {
+    required String method,
+    required Uri url,
+  }) {
     if (res.statusCode < 400) {
       throw StateError('_throwIfError called for non-error response');
     }
@@ -56,7 +90,10 @@ class ApiClient {
       final decoded = jsonDecode(rawBody);
       if (decoded is Map<String, dynamic>) {
         final dynamic candidate =
-            decoded['detail'] ?? decoded['message'] ?? decoded['error'] ?? decoded['errors'];
+            decoded['detail'] ??
+            decoded['message'] ??
+            decoded['error'] ??
+            decoded['errors'];
         if (candidate is String && candidate.trim().isNotEmpty) {
           message = candidate.trim();
         } else if (candidate != null) {
@@ -152,7 +189,7 @@ class ApiClient {
     return (jsonDecode(res.body) as Map<String, dynamic>)['summary'] as String;
   }
 
-  Future<String> generateMusic(
+  Future<MusicGenerateResult> generateMusic(
     String token,
     String userId, {
     String mode = 'working',
@@ -184,7 +221,8 @@ class ApiClient {
       body: jsonEncode(payload),
     );
     if (res.statusCode >= 400) _throwIfError(res, method: 'POST', url: url);
-    return (jsonDecode(res.body) as Map<String, dynamic>)['task_id'] as String;
+    final body = jsonDecode(res.body) as Map<String, dynamic>;
+    return MusicGenerateResult.fromJson(body);
   }
 
   Future<List<ActivityHistoryItem>> activitiesHistory(String token) async {

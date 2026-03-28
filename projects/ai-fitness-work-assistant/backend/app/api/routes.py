@@ -18,7 +18,9 @@ from app.models.music_task import MusicTask
 from app.models.user import User
 from app.schemas.activity import ActivityStartRequest, ActivityStopRequest, MusicGenerateRequest
 from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest
+from app.schemas.music import MusicGenerateResponse, MusicPoolEntrySchema
 from app.services.music import generate_music_task
+from app.services.music_pool import find_best_entry
 from app.services.music_providers.factory import get_music_provider
 
 router = APIRouter()
@@ -170,7 +172,7 @@ def activities_history(
     }
 
 
-@router.post("/music/generate")
+@router.post("/music/generate", response_model=MusicGenerateResponse)
 def generate_music(
     payload: MusicGenerateRequest,
     current_user: User = Depends(get_current_user),
@@ -197,14 +199,38 @@ def generate_music(
     db.commit()
 
     metadata = payload.dict(exclude={"user_id"})
+    pool_entry = find_best_entry(
+        db,
+        scenario=payload.mode,
+        mood=payload.mood,
+        bpm=payload.bpm,
+        duration=payload.duration_seconds,
+    )
+    if pool_entry:
+        pool_data = MusicPoolEntrySchema(
+            name=pool_entry.name,
+            prompt=pool_entry.prompt,
+            scenario=pool_entry.scenario,
+            mood=pool_entry.mood,
+            bpm=pool_entry.bpm,
+            duration_seconds=pool_entry.duration_seconds,
+            stream_url=pool_entry.stream_url,
+            tags=pool_entry.tags,
+            score=pool_entry.score,
+        )
+    else:
+        pool_data = None
+
     generate_music_task.delay(task_id, prompt, metadata)
 
-    return {
-        "task_id": task_id,
-        "prompt": prompt,
-        "provider": provider.name,
-        "status": "queued",
-    }
+    return MusicGenerateResponse(
+        task_id=task_id,
+        prompt=prompt,
+        provider=provider.name,
+        status="queued",
+        from_pool=pool_entry is not None,
+        pool_entry=pool_data,
+    )
 
 
 @router.get("/music/history")

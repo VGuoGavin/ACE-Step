@@ -81,6 +81,7 @@ class AppState extends ChangeNotifier {
   bool musicRequestInProgress = false;
   String musicRequestStatus = 'Ready to request music';
   String? lastMusicStreamUrl;
+  String? currentPoolName;
   String? profileImagePath;
 
   bool get hasActiveSession => currentActivityId != null;
@@ -248,7 +249,9 @@ class AppState extends ChangeNotifier {
     if (s == null) return null;
     final elapsed = s.elapsed;
     final dist = s.distanceKm;
-    final avg = elapsed.inSeconds > 0 ? dist / (elapsed.inSeconds / 3600.0) : 0.0;
+    final avg = elapsed.inSeconds > 0
+        ? dist / (elapsed.inSeconds / 3600.0)
+        : 0.0;
     final track = List<RunningSessionPoint>.of(s.track);
     final scenarioTitle = s.scenarioTitle;
     await stopActivity();
@@ -287,7 +290,9 @@ class AppState extends ChangeNotifier {
     if (!shouldTick) return;
 
     final now = DateTime.now();
-    final delta = _lastTickAt == null ? const Duration(seconds: 1) : now.difference(_lastTickAt!);
+    final delta = _lastTickAt == null
+        ? const Duration(seconds: 1)
+        : now.difference(_lastTickAt!);
     _lastTickAt = now;
     if (delta <= Duration.zero) return;
 
@@ -326,7 +331,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final taskId = await _api.generateMusic(
+      currentPoolName = null;
+      final result = await _api.generateMusic(
         current.accessToken,
         current.userId,
         mode: mode,
@@ -336,6 +342,31 @@ class AppState extends ChangeNotifier {
         durationSeconds: durationSeconds,
         description: prompt,
       );
+
+      if (result.fromPool && result.poolStreamUrl != null) {
+        lastMusicStreamUrl = result.poolStreamUrl;
+        currentPoolName = result.poolName;
+        musicRequestStatus =
+            'Playing cached mix: ${result.poolName ?? 'pool track'}';
+        musicRequestInProgress = false;
+        musicHistory = [
+          MusicTaskHistoryItem(
+            id: result.taskId,
+            provider: result.provider,
+            prompt: result.prompt,
+            status: 'pooled',
+            streamUrl: result.poolStreamUrl,
+            errorMessage: null,
+            createdAt: DateTime.now(),
+            completedAt: DateTime.now(),
+          ),
+          ...musicHistory,
+        ];
+        notifyListeners();
+        return;
+      }
+
+      final taskId = result.taskId;
       musicRequestStatus = 'Queued task $taskId';
       notifyListeners();
 

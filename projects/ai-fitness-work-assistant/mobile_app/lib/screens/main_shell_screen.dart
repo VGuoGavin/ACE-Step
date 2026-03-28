@@ -134,7 +134,8 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
     }
     if (!mounted) return;
     final phase = SchedulerBinding.instance.schedulerPhase;
-    final isBuilding = phase == SchedulerPhase.persistentCallbacks ||
+    final isBuilding =
+        phase == SchedulerPhase.persistentCallbacks ||
         phase == SchedulerPhase.transientCallbacks;
     if (isBuilding) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -229,8 +230,30 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                       ],
                     ),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                current.prompt,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                              if (widget.state.currentPoolName != null)
+                                Text(
+                                  widget.state.currentPoolName!,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 12,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                            ],
+                          ),
+                        ),
                         IconButton(
                           onPressed: history.isEmpty
                               ? null

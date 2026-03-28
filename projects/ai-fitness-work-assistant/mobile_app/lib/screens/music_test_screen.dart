@@ -296,6 +296,19 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                 style: const TextStyle(color: Colors.white70),
               ),
             ),
+            if (state.currentPoolName != null) ...[
+              const SizedBox(height: 4),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Playing cache: ${state.currentPoolName}',
+                  style: const TextStyle(
+                    color: Colors.cyanAccent,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
             if (state.lastMusicStreamUrl != null) ...[
               const SizedBox(height: 8),
               Row(
