@@ -41,16 +41,19 @@ def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 420
     raise TimeoutError(f"Task {task_id} did not complete in time")
 
 
-def _wait_for_health(client: httpx.Client, timeout: int = 120) -> None:
+def _wait_for_health(client: httpx.Client, timeout: int = 240) -> None:
     deadline = time.time() + timeout
     while time.time() < deadline:
         try:
             resp = client.get("/health")
-            if resp.status_code < 400 and resp.json().get("ok"):
+            status = resp.status_code
+            body = resp.json()
+            print(f"health {status} {body}")
+            if status < 400 and body.get("ok"):
                 return
-        except httpx.HTTPError:
-            pass
-        time.sleep(3)
+        except httpx.HTTPError as exc:
+            print(f"health request failed: {exc}")
+        time.sleep(4)
     raise RuntimeError("Backend health check failed")
 
 
