@@ -41,8 +41,10 @@ def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 420
     raise TimeoutError(f"Task {task_id} did not complete in time")
 
 
-def seed_pool(base_url: str, token: str, user_id: str):
+def seed_pool(base_url: str, token: str, user_id: str, limit: int | None = None):
     prompts = load_prompts()
+    if limit:
+        prompts = prompts[:limit]
     client = httpx.Client(base_url=base_url.rstrip("/"))
     headers = {
         "Authorization": f"Bearer {token}",
@@ -83,9 +85,10 @@ def main():
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--token", required=True)
     parser.add_argument("--user", required=True)
+    parser.add_argument("--limit", type=int, default=None)
     args = parser.parse_args()
 
-    seed_pool(args.base_url, args.token, args.user)
+    seed_pool(args.base_url, args.token, args.user, limit=args.limit)
 
 
 if __name__ == "__main__":

@@ -42,6 +42,16 @@ def generate_music_task(task_id: str, prompt: str, payload: Mapping[str, Any] | 
             store_entry(
                 db,
                 prompt=prompt,
+                name=metadata.get("pool_name"),
+                stream_url=result.stream_url,
+                scenario=metadata.get("mode"),
+                mood=metadata.get("mood"),
+                bpm=metadata.get("bpm"),
+                duration=metadata.get("duration_seconds"),
+                tags={metadata.get("mode"), metadata.get("mood")},
+            )
+            db.commit()
+                prompt=prompt,
                 name=metadata.get("pool_name") or None,
                 stream_url=result.stream_url,
                 scenario=metadata.get("mode"),
