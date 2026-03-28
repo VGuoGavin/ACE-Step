@@ -4,6 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../models/music_ui_models.dart';
+import '../models/music_task_history_item.dart';
 import '../state/app_state.dart';
 
 class PlayerScreen extends StatefulWidget {
@@ -22,6 +23,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool playing = false;
   double progress = 0.36;
   String? _activeStreamUrl;
+  List<MusicTaskHistoryItem> _history = [];
+  int _currentIndex = 0;
 
   @override
   void initState() {
@@ -31,6 +34,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       duration: const Duration(seconds: 16),
     )..repeat();
     widget.state.addListener(_onStateChange);
+    _syncHistory();
   }
 
   @override
@@ -41,7 +45,24 @@ class _PlayerScreenState extends State<PlayerScreen>
     super.dispose();
   }
 
+  void _syncHistory() {
+    final history = widget.state.musicHistory;
+    if (history.isEmpty) {
+      _history = [];
+      return;
+    }
+    _history = history;
+    final currentUrl = widget.state.lastMusicStreamUrl;
+    if (currentUrl != null) {
+      final idx = history.indexWhere((item) => item.streamUrl == currentUrl);
+      if (idx >= 0) {
+        _currentIndex = idx;
+      }
+    }
+  }
+
   void _onStateChange() {
+    _syncHistory();
     final url = widget.state.lastMusicStreamUrl;
     if (url != null && url != _activeStreamUrl) {
       _activeStreamUrl = url;
@@ -67,12 +88,14 @@ class _PlayerScreenState extends State<PlayerScreen>
   }
 
   void _playIndex(int index) {
-    final history = widget.state.musicHistory;
-    if (index < 0 || index >= history.length) return;
-    final url = history[index].streamUrl;
-    if (url != null) {
-      _playStream(url);
-    }
+    if (_history.isEmpty) return;
+    final safeIndex =
+        (index % _history.length + _history.length) % _history.length;
+    final entry = _history[safeIndex];
+    final url = entry.streamUrl;
+    if (url == null) return;
+    _currentIndex = safeIndex;
+    _playStream(url);
   }
 
   @override
