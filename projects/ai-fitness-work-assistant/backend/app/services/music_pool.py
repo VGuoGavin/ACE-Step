@@ -46,7 +46,7 @@ def find_best_entry(
         score = _build_score(entry, scenario, mood, bpm, duration)
         if best is None or score > best.distance:
             best = PoolMatch(entry=entry, distance=score)
-    return best.entry if best and best.distance > 5 else None
+    return best.entry if best else None
 
 
 def store_entry(
@@ -59,7 +59,7 @@ def store_entry(
     bpm: int | None = None,
     duration: int | None = None,
     tags: Iterable[str] | None = None,
-    base_score: float = 5.0,
+    base_score: float = 10.0,
 ) -> MusicPoolEntry:
     clean_tags = [tag for tag in (tags or []) if tag]
     entry = MusicPoolEntry(
