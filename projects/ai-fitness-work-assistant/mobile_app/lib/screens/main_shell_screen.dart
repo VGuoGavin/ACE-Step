@@ -236,7 +236,9 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                current.prompt,
+                                _currentIndex >= 0 && _currentIndex < history.length
+                                    ? history[_currentIndex].prompt
+                                    : '',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(color: Colors.white),

@@ -1,12 +1,15 @@
 import 'dart:math' as math;
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../models/music_ui_models.dart';
+import '../state/app_state.dart';
 
 class PlayerScreen extends StatefulWidget {
   final PlaylistCardItem item;
-  const PlayerScreen({super.key, required this.item});
+  final AppState state;
+  const PlayerScreen({super.key, required this.item, required this.state});
 
   @override
   State<PlayerScreen> createState() => _PlayerScreenState();
@@ -15,8 +18,10 @@ class PlayerScreen extends StatefulWidget {
 class _PlayerScreenState extends State<PlayerScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _spin;
-  bool playing = true;
+  final AudioPlayer _player = AudioPlayer();
+  bool playing = false;
   double progress = 0.36;
+  String? _activeStreamUrl;
 
   @override
   void initState() {
@@ -25,12 +30,49 @@ class _PlayerScreenState extends State<PlayerScreen>
       vsync: this,
       duration: const Duration(seconds: 16),
     )..repeat();
+    widget.state.addListener(_onStateChange);
   }
 
   @override
   void dispose() {
     _spin.dispose();
+    widget.state.removeListener(_onStateChange);
+    _player.dispose();
     super.dispose();
+  }
+
+  void _onStateChange() {
+    final url = widget.state.lastMusicStreamUrl;
+    if (url != null && url != _activeStreamUrl) {
+      _activeStreamUrl = url;
+      _playStream(url);
+    }
+  }
+
+  Future<void> _playStream(String url) async {
+    try {
+      _activeStreamUrl = url;
+      await _player.stop();
+      await _player.play(UrlSource(url));
+      if (!mounted) return;
+      setState(() {
+        playing = true;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to play: ${error.toString()}')),
+      );
+    }
+  }
+
+  void _playIndex(int index) {
+    final history = widget.state.musicHistory;
+    if (index < 0 || index >= history.length) return;
+    final url = history[index].streamUrl;
+    if (url != null) {
+      _playStream(url);
+    }
   }
 
   @override
@@ -105,14 +147,48 @@ class _PlayerScreenState extends State<PlayerScreen>
             ),
             const SizedBox(height: 20),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.state.currentPoolName ?? widget.item.title,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        widget.state.musicRequestStatus,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 IconButton(
-                  onPressed: () {},
-                  icon: const Icon(Icons.skip_previous_rounded, size: 36),
+                  onPressed: () => _playIndex(
+                    widget.state.musicHistory.isEmpty
+                        ? 0
+                        : (widget.state.musicHistory.length - 1),
+                  ),
+                  icon: const Icon(Icons.skip_previous_rounded, size: 32),
                 ),
                 FilledButton(
-                  onPressed: () => setState(() => playing = !playing),
+                  onPressed: () {
+                    if (_activeStreamUrl != null) {
+                      if (playing) {
+                        _player.pause();
+                        setState(() => playing = false);
+                      } else {
+                        _playStream(_activeStreamUrl!);
+                      }
+                    }
+                  },
                   style: FilledButton.styleFrom(
                     shape: const CircleBorder(),
                     padding: const EdgeInsets.all(18),
@@ -123,8 +199,8 @@ class _PlayerScreenState extends State<PlayerScreen>
                   ),
                 ),
                 IconButton(
-                  onPressed: () {},
-                  icon: const Icon(Icons.skip_next_rounded, size: 36),
+                  onPressed: () => _playIndex(0),
+                  icon: const Icon(Icons.skip_next_rounded, size: 32),
                 ),
               ],
             ),

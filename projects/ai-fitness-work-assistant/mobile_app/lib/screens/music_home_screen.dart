@@ -133,9 +133,11 @@ class MusicHomeScreen extends StatelessWidget {
         itemBuilder: (_, i) {
           final item = demoPlaylists[i];
           return GestureDetector(
-            onTap: () => Navigator.of(
-              context,
-            ).push(MaterialPageRoute(builder: (_) => PlayerScreen(item: item))),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => PlayerScreen(item: item, state: state),
+              ),
+            ),
             child: Container(
               width: 150,
               decoration: BoxDecoration(
