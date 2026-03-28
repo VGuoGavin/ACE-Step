@@ -16,13 +16,14 @@ class PlayerScreen extends StatefulWidget {
   State<PlayerScreen> createState() => _PlayerScreenState();
 }
 
-class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderStateMixin {
+class _PlayerScreenState extends State<PlayerScreen>
+    with SingleTickerProviderStateMixin {
   late final AnimationController _spin;
   final AudioPlayer _player = AudioPlayer();
   bool playing = false;
   double progress = 0.36;
   String? _activeStreamUrl;
-  List<MusicTaskHistoryItem> _history = [];
+  List<String> _playlist = [];
   int _currentIndex = 0;
 
   @override
@@ -45,11 +46,14 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   void _syncHistory() {
-    final history = widget.state.musicHistory;
-    _history = history;
+    final history = widget.state.musicHistory
+        .map((item) => item.streamUrl)
+        .whereType<String>()
+        .toList();
+    _playlist = history;
     final url = widget.state.lastMusicStreamUrl;
     if (url != null) {
-      final idx = history.indexWhere((element) => element.streamUrl == url);
+      final idx = _playlist.indexOf(url);
       if (idx >= 0) {
         _currentIndex = idx;
       }
@@ -81,11 +85,10 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
   }
 
   void _playIndex(int index) {
-    if (_history.isEmpty) return;
-    final safe = (index % _history.length + _history.length) % _history.length;
-    final entry = _history[safe];
-    final url = entry.streamUrl;
-    if (url == null) return;
+    if (_playlist.isEmpty) return;
+    final safe =
+        (index % _playlist.length + _playlist.length) % _playlist.length;
+    final url = _playlist[safe];
     _currentIndex = safe;
     _playStream(url);
   }
@@ -95,7 +98,10 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
     final current = widget.state.currentPoolName ?? widget.item.title;
     return Scaffold(
       backgroundColor: const Color(0xFF0C0C14),
-      appBar: AppBar(backgroundColor: Colors.transparent, title: const Text('Now Playing')),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        title: const Text('Now Playing'),
+      ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -108,11 +114,17 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
                     width: 260,
                     height: 260,
                     decoration: BoxDecoration(
-                      gradient: const LinearGradient(colors: [Colors.cyan, Colors.deepPurple]),
+                      gradient: const LinearGradient(
+                        colors: [Colors.cyan, Colors.deepPurple],
+                      ),
                       borderRadius: BorderRadius.circular(30),
                     ),
                     alignment: Alignment.center,
-                    child: Text(current, style: const TextStyle(color: Colors.white, fontSize: 18), textAlign: TextAlign.center),
+                    child: Text(
+                      current,
+                      style: const TextStyle(color: Colors.white, fontSize: 18),
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 ),
               ),
@@ -123,9 +135,21 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(current, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 16)),
+                      Text(
+                        current,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 16,
+                        ),
+                      ),
                       const SizedBox(height: 4),
-                      Text(widget.state.musicRequestStatus, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      Text(
+                        widget.state.musicRequestStatus,
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 12,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -144,7 +168,10 @@ class _PlayerScreenState extends State<PlayerScreen> with SingleTickerProviderSt
                       }
                     }
                   },
-                  style: FilledButton.styleFrom(shape: const CircleBorder(), padding: const EdgeInsets.all(16)),
+                  style: FilledButton.styleFrom(
+                    shape: const CircleBorder(),
+                    padding: const EdgeInsets.all(16),
+                  ),
                   child: Icon(playing ? Icons.pause : Icons.play_arrow),
                 ),
                 IconButton(
