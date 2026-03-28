@@ -45,7 +45,7 @@ def seed_pool(base_url: str, token: str, user_id: str, limit: int | None = None)
     prompts = load_prompts()
     if limit:
         prompts = prompts[:limit]
-    client = httpx.Client(base_url=base_url.rstrip("/"))
+    client = httpx.Client(base_url=base_url.rstrip("/"), timeout=60)
     headers = {
         "Authorization": f"Bearer {token}",
     }
