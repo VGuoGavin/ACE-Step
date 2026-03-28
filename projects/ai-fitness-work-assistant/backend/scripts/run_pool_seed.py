@@ -41,11 +41,25 @@ def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 420
     raise TimeoutError(f"Task {task_id} did not complete in time")
 
 
+def _wait_for_health(client: httpx.Client, timeout: int = 120) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            resp = client.get("/health")
+            if resp.status_code < 400 and resp.json().get("ok"):
+                return
+        except httpx.HTTPError:
+            pass
+        time.sleep(3)
+    raise RuntimeError("Backend health check failed")
+
+
 def seed_pool(base_url: str, token: str, user_id: str, limit: int | None = None):
     prompts = load_prompts()
     if limit:
         prompts = prompts[:limit]
     client = httpx.Client(base_url=base_url.rstrip("/"), timeout=180)
+    _wait_for_health(client)
     headers = {
         "Authorization": f"Bearer {token}",
     }
