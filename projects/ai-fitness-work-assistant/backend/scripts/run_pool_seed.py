@@ -40,7 +40,8 @@ def poll_task(task_id: str, client: httpx.Client, token: str, timeout: int = 600
         if status == "failed":
             raise RuntimeError(f"Task {task_id} failed: {body['error_message']}")
         time.sleep(3)
-    raise TimeoutError(f"Task {task_id} did not complete in time")
+    print(f"  task {task_id} timed out, moving on")
+    return None
 
 
 def _wait_for_health(client: httpx.Client, timeout: int = 240) -> None:
@@ -100,8 +101,11 @@ def seed_pool(base_url: str, token: str, user_id: str, limit: int | None = None)
             continue
         task_id = body["task_id"]
         task_info = poll_task(task_id, client, token)
-        results.append((prompt.name, task_info["stream_url"]))
-        print(f"  completed {prompt.name} -> {task_info['stream_url']}")
+        if task_info:
+            results.append((prompt.name, task_info["stream_url"]))
+            print(f"  completed {prompt.name} -> {task_info['stream_url']}")
+        else:
+            print(f"  timed out {prompt.name}, no stream recorded")
     return results
 
 
