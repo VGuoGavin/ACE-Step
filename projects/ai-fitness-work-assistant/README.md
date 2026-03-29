@@ -85,3 +85,9 @@ flutter run -d macos
 - Keep secrets in `.env` only
 - Never commit API keys or tokens
 - `.env.example` is safe template only
+
+---
+
+## Version history
+
+- `2026-03-29`: Floating player now pulls ranked pool playlists (backend returns `pool_entries`, player displays multiple tracks) so Next/Prev cycles through cached songs instead of replaying a single track.

@@ -4,11 +4,13 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../models/music_ui_models.dart';
 import '../state/app_state.dart';
 import 'chat_screen.dart';
 import 'game_screen.dart';
 import 'home_screen.dart';
 import 'me_screen.dart';
+import 'player_screen.dart';
 
 class MainShellScreen extends StatefulWidget {
   final AppState state;
@@ -173,9 +175,20 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
   String _resolveStreamUrl(String url) =>
       url.replaceFirst('host.docker.internal', '127.0.0.1');
 
+  void _openDefaultPlayer(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            PlayerScreen(item: kDefaultPoolPlaylist, state: widget.state),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final history = widget.state.musicHistory;
+    final signedIn = widget.state.session != null;
+    final canOpenPool = signedIn && history.isEmpty;
     return IgnorePointer(
       ignoring: false,
       child: LayoutBuilder(
@@ -232,28 +245,42 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _currentIndex >= 0 && _currentIndex < history.length
-                                    ? history[_currentIndex].prompt
-                                    : '',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: Colors.white),
-                              ),
-                              if (widget.state.currentPoolName != null)
-                                Text(
-                                  widget.state.currentPoolName!,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: signedIn && history.isEmpty
+                                  ? () => _openDefaultPlayer(context)
+                                  : null,
+                              borderRadius: BorderRadius.circular(8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    history.isNotEmpty &&
+                                            _currentIndex >= 0 &&
+                                            _currentIndex < history.length
+                                        ? history[_currentIndex].prompt
+                                        : signedIn
+                                            ? 'Music pool · tap play or here'
+                                            : 'Sign in for music',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.white),
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                            ],
+                                  if (widget.state.currentPoolName != null)
+                                    Text(
+                                      widget.state.currentPoolName!,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                         IconButton(
@@ -267,7 +294,9 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                         ),
                         IconButton(
                           onPressed: history.isEmpty
-                              ? null
+                              ? (canOpenPool
+                                    ? () => _openDefaultPlayer(context)
+                                    : null)
                               : () {
                                   if (_isPlaying) {
                                     _player.pause();

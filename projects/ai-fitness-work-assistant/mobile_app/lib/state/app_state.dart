@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/auth_session.dart';
 import '../models/history_item.dart';
 import '../services/api_client.dart';
+import 'pool_session_filters.dart';
 
 class RunningSessionPoint {
   final double lat;
@@ -454,6 +455,10 @@ class AppState extends ChangeNotifier {
     musicHistory = await _api.musicHistory(current.accessToken);
     notifyListeners();
   }
+
+  /// Maps [activeSessionScenario] to pool filters (see [poolFiltersForActiveScenario]).
+  ({String scenario, String mood})? activeSessionPoolFilters() =>
+      poolFiltersForActiveScenario(activeSessionScenario);
 
   /// Browse server music pool. Merges broader queries when strict filters return
   /// fewer than [minDesired] tracks (exact scenario+mood often only matches a handful in DB).

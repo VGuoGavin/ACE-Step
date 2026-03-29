@@ -61,4 +61,27 @@ class MusicTaskHistoryItem {
       completedAt: parseTimestamp(json['completed_at']),
     );
   }
+
+  factory MusicTaskHistoryItem.fromPoolBrowseJson(Map<String, dynamic> json) {
+    DateTime? parseTimestamp(dynamic value) {
+      if (value == null) return null;
+      if (value is int) return DateTime.fromMillisecondsSinceEpoch(value);
+      if (value is String) return DateTime.tryParse(value);
+      return null;
+    }
+
+    final name = json['name'] as String?;
+    final prompt = json['prompt'] as String? ?? '';
+    final label = name != null && name.isNotEmpty ? '$name · $prompt' : prompt;
+    return MusicTaskHistoryItem(
+      id: json['id'] as String,
+      status: json['status'] as String? ?? 'completed',
+      provider: json['provider'] as String? ?? 'pool',
+      prompt: label,
+      streamUrl: json['stream_url'] as String?,
+      errorMessage: null,
+      createdAt: parseTimestamp(json['created_at']) ?? DateTime.now(),
+      completedAt: parseTimestamp(json['completed_at']),
+    );
+  }
 }
