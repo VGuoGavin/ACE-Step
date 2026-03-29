@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import '../models/auth_session.dart';
 import '../models/history_item.dart';
 import '../services/api_client.dart';
-import 'global_music_player.dart';
 import 'pool_session_filters.dart';
 
 class RunningSessionPoint {
@@ -68,7 +67,6 @@ class ScenarioSessionState {
 }
 
 class AppState extends ChangeNotifier {
-  static const int _maxTrackPoints = 2000;
   final ApiClient _api = ApiClient();
   Timer? _globalSessionTicker;
   DateTime? _lastTickAt;
@@ -86,13 +84,6 @@ class AppState extends ChangeNotifier {
   String? lastMusicStreamUrl;
   String? currentPoolName;
   String? profileImagePath;
-
-  GlobalMusicPlayer get globalMusic => GlobalMusicPlayer.acquire(
-        onNotify: notifyListeners,
-        resolveStreamUrl: GlobalMusicPlayer.rewriteDockerHost,
-      );
-
-  VoidCallback get onMusicPlayerNotify => notifyListeners;
 
   bool get hasActiveSession => currentActivityId != null;
   bool get hasRunningSession => runningSession != null && hasActiveSession;
@@ -164,15 +155,7 @@ class AppState extends ChangeNotifier {
     final current = session;
     if (current == null) return;
     final scenario = scenarioTitle ?? type;
-    if (hasActiveSession) {
-      if ((activeSessionScenario ?? '') == scenario) {
-        status = 'Already running: $scenario';
-      } else {
-        status = 'Finish current session before starting another one';
-      }
-      notifyListeners();
-      return;
-    }
+    if (!canStartScenario(scenario)) return;
     currentActivityId = await _api.startActivity(
       current.accessToken,
       current.userId,
@@ -255,8 +238,8 @@ class AppState extends ChangeNotifier {
       s.distanceKm += segmentMeters / 1000.0;
     }
     s.track.add(RunningSessionPoint(lat: lat, lon: lon, at: at));
-    if (s.track.length > _maxTrackPoints) {
-      s.track.removeRange(0, s.track.length - _maxTrackPoints);
+    if (s.track.length > 2000) {
+      s.track.removeRange(0, s.track.length - 2000);
     }
     s.lastPointAt = at;
     notifyListeners();
@@ -343,15 +326,11 @@ class AppState extends ChangeNotifier {
   }) async {
     final current = session;
     if (current == null) return;
-    if (musicRequestInProgress) {
-      musicRequestStatus = 'A music request is already in progress';
-      notifyListeners();
-      return;
-    }
     musicRequestInProgress = true;
     musicRequestStatus = 'Submitting request...';
     lastMusicStreamUrl = null;
     notifyListeners();
+    print('history urls: ${musicHistory.map((h) => h.streamUrl).toList()}');
     try {
       currentPoolName = null;
       final result = await _api.generateMusic(
@@ -399,10 +378,22 @@ class AppState extends ChangeNotifier {
             );
           }).toList();
 
-          final merged = _mergeMusicHistoryByStreamOrId(
-            primary: historyEntries,
-            secondary: musicHistory,
-          );
+          final merged = <MusicTaskHistoryItem>[];
+          final seen = <String>{};
+          void addHistory(MusicTaskHistoryItem item) {
+            final key = item.streamUrl ?? item.id;
+            if (key == null) return;
+            if (seen.add(key)) {
+              merged.add(item);
+            }
+          }
+
+          for (final entry in historyEntries) {
+            addHistory(entry);
+          }
+          for (final entry in musicHistory) {
+            addHistory(entry);
+          }
 
           final currentEntry = fallbackEntries.first;
           lastMusicStreamUrl = currentEntry.streamUrl;
@@ -411,7 +402,10 @@ class AppState extends ChangeNotifier {
               'Playing cached mix: ${currentPoolName ?? 'pool track'}';
           musicRequestInProgress = false;
           musicHistory = merged;
-          unawaited(_syncGlobalQueueFromHistory());
+          print('musicHistory count: ${musicHistory.length}');
+          print(
+            'history urls: ${musicHistory.map((h) => h.streamUrl).toList()}',
+          );
           notifyListeners();
           return;
         }
@@ -426,8 +420,10 @@ class AppState extends ChangeNotifier {
         await Future.delayed(const Duration(seconds: 3));
         final task = await _api.musicTaskStatus(current.accessToken, taskId);
         musicRequestStatus = 'Status: ${task.status}';
-        musicHistory = _upsertMusicTaskAtFront(task, musicHistory);
-        unawaited(_syncGlobalQueueFromHistory());
+        musicHistory = [
+          task,
+          ...musicHistory.where((item) => item.id != task.id),
+        ];
         notifyListeners();
 
         if (task.status == 'completed') {
@@ -457,90 +453,12 @@ class AppState extends ChangeNotifier {
     if (current == null) return;
     activityHistory = await _api.activitiesHistory(current.accessToken);
     musicHistory = await _api.musicHistory(current.accessToken);
-    unawaited(_syncGlobalQueueFromHistory());
     notifyListeners();
-  }
-
-  Future<void> _syncGlobalQueueFromHistory() async {
-    final queue = musicHistory
-        .where((item) => item.streamUrl != null && item.streamUrl!.isNotEmpty)
-        .toList();
-    if (queue.isEmpty) {
-      await globalMusic.stopAndClear();
-      return;
-    }
-    final target = lastMusicStreamUrl != null
-        ? queue.indexWhere((item) {
-            final resolvedItem = GlobalMusicPlayer.rewriteDockerHost(
-              item.streamUrl!,
-            );
-            final resolvedLast = GlobalMusicPlayer.rewriteDockerHost(
-              lastMusicStreamUrl!,
-            );
-            return resolvedItem == resolvedLast;
-          })
-        : -1;
-    final startIndex = target >= 0 ? target : 0;
-    await globalMusic.setQueue(queue, startIndex: startIndex);
-  }
-
-  Future<void> playDefaultPoolMusic({
-    ({String? scenario, String? mood})? filters,
-  }) async {
-    final current = session;
-    if (current == null) return;
-    final useFilters = filters ?? activeSessionPoolFilters();
-    final list = await fetchMusicPoolTracks(
-      scenario: useFilters?.scenario,
-      mood: useFilters?.mood,
-      limit: 24,
-      minDesired: 12,
-    );
-    if (list.isEmpty) return;
-    final withUrl = list
-        .where((item) => item.streamUrl != null && item.streamUrl!.isNotEmpty)
-        .toList();
-    if (withUrl.isEmpty) return;
-    musicHistory = withUrl;
-    lastMusicStreamUrl = withUrl.first.streamUrl;
-    final name = withUrl.first.prompt;
-    currentPoolName = name.isNotEmpty ? name : null;
-    musicRequestStatus = 'Playing default mix';
-    notifyListeners();
-    unawaited(_syncGlobalQueueFromHistory());
   }
 
   /// Maps [activeSessionScenario] to pool filters (see [poolFiltersForActiveScenario]).
   ({String scenario, String mood})? activeSessionPoolFilters() =>
       poolFiltersForActiveScenario(activeSessionScenario);
-
-  List<MusicTaskHistoryItem> _mergeMusicHistoryByStreamOrId({
-    required Iterable<MusicTaskHistoryItem> primary,
-    required Iterable<MusicTaskHistoryItem> secondary,
-  }) {
-    final merged = <MusicTaskHistoryItem>[];
-    final seen = <String>{};
-
-    void addHistory(MusicTaskHistoryItem item) {
-      final key = item.streamUrl ?? item.id;
-      if (seen.add(key)) merged.add(item);
-    }
-
-    for (final item in primary) {
-      addHistory(item);
-    }
-    for (final item in secondary) {
-      addHistory(item);
-    }
-    return merged;
-  }
-
-  List<MusicTaskHistoryItem> _upsertMusicTaskAtFront(
-    MusicTaskHistoryItem item,
-    List<MusicTaskHistoryItem> list,
-  ) {
-    return [item, ...list.where((existing) => existing.id != item.id)];
-  }
 
   /// Browse server music pool. Merges broader queries when strict filters return
   /// fewer than [minDesired] tracks (exact scenario+mood often only matches a handful in DB).

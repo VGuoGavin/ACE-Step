@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../models/music_ui_models.dart';
 import '../state/app_state.dart';
@@ -92,37 +94,88 @@ class FloatingPlayer extends StatefulWidget {
 }
 
 class _FloatingPlayerState extends State<FloatingPlayer> {
+  final AudioPlayer _player = AudioPlayer();
+  int _currentIndex = -1;
+  bool _isPlaying = false;
   Offset? _position;
+  StreamSubscription<void>? _completionSub;
 
   @override
   void initState() {
     super.initState();
-    widget.state.addListener(_onStateChange);
+    _completionSub = _player.onPlayerComplete.listen((_) {
+      if (!mounted) return;
+      setState(() => _isPlaying = false);
+    });
+    widget.state.addListener(_onHistoryUpdate);
+    _onHistoryUpdate();
   }
 
   @override
   void dispose() {
-    widget.state.removeListener(_onStateChange);
+    _completionSub?.cancel();
+    widget.state.removeListener(_onHistoryUpdate);
+    _player.dispose();
     super.dispose();
   }
 
-  void _onStateChange() {
+  void _onHistoryUpdate() {
+    final history = widget.state.musicHistory;
+    if (history.isEmpty) {
+      if (_isPlaying) {
+        _player.stop();
+        _isPlaying = false;
+      }
+      return;
+    }
+    if (_currentIndex >= history.length) {
+      _currentIndex = history.length - 1;
+    }
+    if (_currentIndex == -1) {
+      _currentIndex = history.length - 1;
+    }
     if (!mounted) return;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    final isBuilding =
+        phase == SchedulerPhase.persistentCallbacks ||
+        phase == SchedulerPhase.transientCallbacks;
+    if (isBuilding) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        setState(() {});
+      });
+      return;
+    }
     setState(() {});
   }
 
-  Future<void> _playDefaultQueue() async {
-    if (widget.state.session == null) {
+  Future<void> _playIndex(int index) async {
+    final history = widget.state.musicHistory;
+    if (index < 0 || index >= history.length) return;
+    final item = history[index];
+    final url = item.streamUrl;
+    if (url == null) return;
+    final resolved = _resolveStreamUrl(url);
+    try {
+      await _player.stop();
+      await _player.play(UrlSource(resolved));
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Sign in to play music')));
-      return;
+      setState(() {
+        _currentIndex = index;
+        _isPlaying = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Playback unavailable right now.')),
+      );
     }
-    await widget.state.playDefaultPoolMusic();
   }
 
-  void _openPlayer(BuildContext context) {
+  String _resolveStreamUrl(String url) =>
+      url.replaceFirst('host.docker.internal', '127.0.0.1');
+
+  void _openDefaultPlayer(BuildContext context) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
@@ -133,13 +186,9 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
 
   @override
   Widget build(BuildContext context) {
-    final gm = widget.state.globalMusic;
-    final queue = gm.queue;
-    final hasQueue = queue.isNotEmpty;
+    final history = widget.state.musicHistory;
     final signedIn = widget.state.session != null;
-    final title =
-        gm.currentItem?.prompt ??
-        (widget.state.currentPoolName ?? 'Music pool · tap play');
+    final canOpenPool = signedIn && history.isEmpty;
     return IgnorePointer(
       ignoring: false,
       child: LayoutBuilder(
@@ -199,10 +248,8 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                           child: Material(
                             color: Colors.transparent,
                             child: InkWell(
-                              onTap: hasQueue
-                                  ? () => _openPlayer(context)
-                                  : signedIn
-                                  ? () => unawaited(_playDefaultQueue())
+                              onTap: signedIn && history.isEmpty
+                                  ? () => _openDefaultPlayer(context)
                                   : null,
                               borderRadius: BorderRadius.circular(8),
                               child: Column(
@@ -210,7 +257,13 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(
-                                    title,
+                                    history.isNotEmpty &&
+                                            _currentIndex >= 0 &&
+                                            _currentIndex < history.length
+                                        ? history[_currentIndex].prompt
+                                        : signedIn
+                                            ? 'Music pool · tap play or here'
+                                            : 'Sign in for music',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(color: Colors.white),
@@ -231,27 +284,39 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                           ),
                         ),
                         IconButton(
-                          onPressed: hasQueue
-                              ? () => unawaited(gm.skipPrevious())
-                              : null,
+                          onPressed: history.isEmpty
+                              ? null
+                              : () => _playIndex(
+                                  (_currentIndex - 1 + history.length) %
+                                      history.length,
+                                ),
                           icon: const Icon(Icons.skip_previous),
                         ),
                         IconButton(
-                          onPressed: hasQueue
-                              ? () => unawaited(gm.togglePlayPause())
-                              : () => unawaited(_playDefaultQueue()),
+                          onPressed: history.isEmpty
+                              ? (canOpenPool
+                                    ? () => _openDefaultPlayer(context)
+                                    : null)
+                              : () {
+                                  if (_isPlaying) {
+                                    _player.pause();
+                                    setState(() => _isPlaying = false);
+                                  } else {
+                                    _playIndex(_currentIndex);
+                                  }
+                                },
                           icon: Icon(
-                            (hasQueue && gm.playing)
-                                ? Icons.pause_circle
-                                : Icons.play_circle,
+                            _isPlaying ? Icons.pause_circle : Icons.play_circle,
                             color: Theme.of(context).colorScheme.primary,
                             size: 34,
                           ),
                         ),
                         IconButton(
-                          onPressed: hasQueue
-                              ? () => unawaited(gm.skipNext())
-                              : null,
+                          onPressed: history.isEmpty
+                              ? null
+                              : () => _playIndex(
+                                  (_currentIndex + 1) % history.length,
+                                ),
                           icon: const Icon(Icons.skip_next),
                         ),
                       ],
