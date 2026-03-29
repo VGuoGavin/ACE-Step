@@ -24,6 +24,44 @@ class ApiException implements Exception {
   String toString() => 'ApiException($statusCode $method $url): $message';
 }
 
+class MusicPoolEntryResult {
+  final String streamUrl;
+  final String prompt;
+  final String? name;
+  final String? scenario;
+  final String? mood;
+  final int? bpm;
+  final int? durationSeconds;
+  final String? tags;
+  final double? score;
+
+  const MusicPoolEntryResult({
+    required this.streamUrl,
+    required this.prompt,
+    this.name,
+    this.scenario,
+    this.mood,
+    this.bpm,
+    this.durationSeconds,
+    this.tags,
+    this.score,
+  });
+
+  factory MusicPoolEntryResult.fromJson(Map<String, dynamic> json) {
+    return MusicPoolEntryResult(
+      streamUrl: json['stream_url'] as String,
+      prompt: json['prompt'] as String,
+      name: json['name'] as String?,
+      scenario: json['scenario'] as String?,
+      mood: json['mood'] as String?,
+      bpm: (json['bpm'] as num?)?.toInt(),
+      durationSeconds: (json['duration_seconds'] as num?)?.toInt(),
+      tags: json['tags'] as String?,
+      score: (json['score'] as num?)?.toDouble(),
+    );
+  }
+}
+
 class MusicGenerateResult {
   final String taskId;
   final String prompt;
@@ -31,6 +69,7 @@ class MusicGenerateResult {
   final bool fromPool;
   final String? poolStreamUrl;
   final String? poolName;
+  final List<MusicPoolEntryResult> poolEntries;
 
   MusicGenerateResult({
     required this.taskId,
@@ -39,10 +78,16 @@ class MusicGenerateResult {
     required this.fromPool,
     this.poolStreamUrl,
     this.poolName,
-  });
+    List<MusicPoolEntryResult>? poolEntries,
+  }) : poolEntries = poolEntries ?? const [];
 
   factory MusicGenerateResult.fromJson(Map<String, dynamic> json) {
     final pool = json['pool_entry'] as Map<String, dynamic>?;
+    final entries = (json['pool_entries'] as List<dynamic>?)
+        ?.map(
+          (item) => MusicPoolEntryResult.fromJson(item as Map<String, dynamic>),
+        )
+        .toList();
     return MusicGenerateResult(
       taskId: json['task_id'] as String,
       prompt: json['prompt'] as String,
@@ -50,6 +95,7 @@ class MusicGenerateResult {
       fromPool: json['from_pool'] as bool,
       poolStreamUrl: pool?['stream_url'] as String?,
       poolName: pool?['name'] as String?,
+      poolEntries: entries,
     );
   }
 }
@@ -238,6 +284,40 @@ class ApiClient {
     return items
         .map(
           (item) => ActivityHistoryItem.fromJson(item as Map<String, dynamic>),
+        )
+        .toList();
+  }
+
+  Future<List<MusicTaskHistoryItem>> musicPoolEntries(
+    String token, {
+    String? scenario,
+    String? mood,
+    int limit = 80,
+  }) async {
+    final qp = <String, String>{'limit': '$limit'};
+    if (scenario != null && scenario.isNotEmpty) {
+      qp['scenario'] = scenario;
+    }
+    if (mood != null && mood.isNotEmpty) {
+      qp['mood'] = mood;
+    }
+    final q = qp.entries
+        .map((e) => '${e.key}=${Uri.encodeComponent(e.value)}')
+        .join('&');
+    final url = _uri('/music/pool/entries?$q');
+    final res = await http.get(
+      url,
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (res.statusCode >= 400) _throwIfError(res, method: 'GET', url: url);
+    final items =
+        (jsonDecode(res.body) as Map<String, dynamic>)['items']
+            as List<dynamic>;
+    return items
+        .map(
+          (raw) => MusicTaskHistoryItem.fromPoolBrowseJson(
+            raw as Map<String, dynamic>,
+          ),
         )
         .toList();
   }

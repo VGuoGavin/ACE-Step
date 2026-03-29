@@ -329,7 +329,7 @@ class AppState extends ChangeNotifier {
     musicRequestStatus = 'Submitting request...';
     lastMusicStreamUrl = null;
     notifyListeners();
-
+    print('history urls: ${musicHistory.map((h) => h.streamUrl).toList()}');
     try {
       currentPoolName = null;
       final result = await _api.generateMusic(
@@ -343,27 +343,71 @@ class AppState extends ChangeNotifier {
         description: prompt,
       );
 
-      if (result.fromPool && result.poolStreamUrl != null) {
-        lastMusicStreamUrl = result.poolStreamUrl;
-        currentPoolName = result.poolName;
-        musicRequestStatus =
-            'Playing cached mix: ${result.poolName ?? 'pool track'}';
-        musicRequestInProgress = false;
-        musicHistory = [
-          MusicTaskHistoryItem(
-            id: result.taskId,
-            provider: result.provider,
-            prompt: result.prompt,
-            status: 'pooled',
-            streamUrl: result.poolStreamUrl,
-            errorMessage: null,
-            createdAt: DateTime.now(),
-            completedAt: DateTime.now(),
-          ),
-          ...musicHistory,
-        ];
-        notifyListeners();
-        return;
+      if (result.fromPool) {
+        final fallbackEntries = result.poolEntries.isNotEmpty
+            ? result.poolEntries
+            : (result.poolStreamUrl != null
+                  ? [
+                      MusicPoolEntryResult(
+                        streamUrl: result.poolStreamUrl!,
+                        prompt: result.prompt,
+                        name: result.poolName,
+                        scenario: mode,
+                        mood: mood,
+                        bpm: bpm,
+                        durationSeconds: durationSeconds,
+                      ),
+                    ]
+                  : []);
+        if (fallbackEntries.isNotEmpty) {
+          final now = DateTime.now();
+          final historyEntries = fallbackEntries.map((entry) {
+            final label = (entry.name != null && entry.name!.isNotEmpty)
+                ? '${entry.name} · ${entry.prompt}'
+                : entry.prompt;
+            return MusicTaskHistoryItem(
+              id: '${result.taskId}-${entry.streamUrl.hashCode}',
+              provider: result.provider,
+              prompt: label,
+              status: 'pooled',
+              streamUrl: entry.streamUrl,
+              errorMessage: null,
+              createdAt: now,
+              completedAt: now,
+            );
+          }).toList();
+
+          final merged = <MusicTaskHistoryItem>[];
+          final seen = <String>{};
+          void addHistory(MusicTaskHistoryItem item) {
+            final key = item.streamUrl ?? item.id;
+            if (key == null) return;
+            if (seen.add(key)) {
+              merged.add(item);
+            }
+          }
+
+          for (final entry in historyEntries) {
+            addHistory(entry);
+          }
+          for (final entry in musicHistory) {
+            addHistory(entry);
+          }
+
+          final currentEntry = fallbackEntries.first;
+          lastMusicStreamUrl = currentEntry.streamUrl;
+          currentPoolName = currentEntry.name ?? result.poolName;
+          musicRequestStatus =
+              'Playing cached mix: ${currentPoolName ?? 'pool track'}';
+          musicRequestInProgress = false;
+          musicHistory = merged;
+          print('musicHistory count: ${musicHistory.length}');
+          print(
+            'history urls: ${musicHistory.map((h) => h.streamUrl).toList()}',
+          );
+          notifyListeners();
+          return;
+        }
       }
 
       final taskId = result.taskId;
@@ -409,5 +453,58 @@ class AppState extends ChangeNotifier {
     activityHistory = await _api.activitiesHistory(current.accessToken);
     musicHistory = await _api.musicHistory(current.accessToken);
     notifyListeners();
+  }
+
+  /// Browse server music pool. Merges broader queries when strict filters return
+  /// fewer than [minDesired] tracks (exact scenario+mood often only matches a handful in DB).
+  Future<List<MusicTaskHistoryItem>> fetchMusicPoolTracks({
+    String? scenario,
+    String? mood,
+    int limit = 80,
+    int minDesired = 12,
+  }) async {
+    final current = session;
+    if (current == null) return const [];
+
+    Future<List<MusicTaskHistoryItem>> pool({String? s, String? m}) =>
+        _api.musicPoolEntries(
+          current.accessToken,
+          scenario: s,
+          mood: m,
+          limit: limit,
+        );
+
+    final ordered = <MusicTaskHistoryItem>[];
+    final seen = <String>{};
+
+    void appendDistinct(Iterable<MusicTaskHistoryItem> rows) {
+      for (final e in rows) {
+        if (seen.add(e.id)) ordered.add(e);
+      }
+    }
+
+    appendDistinct(await pool(s: scenario, m: mood));
+
+    if (ordered.length >= minDesired ||
+        ((scenario == null || scenario.isEmpty) &&
+            (mood == null || mood.isEmpty))) {
+      return ordered.take(limit).toList();
+    }
+
+    if (scenario != null &&
+        scenario.isNotEmpty &&
+        mood != null &&
+        mood.isNotEmpty) {
+      appendDistinct(await pool(s: scenario, m: null));
+      if (ordered.length < minDesired) {
+        appendDistinct(await pool(s: null, m: mood));
+      }
+    }
+
+    if (ordered.length < minDesired) {
+      appendDistinct(await pool(s: null, m: null));
+    }
+
+    return ordered.take(limit).toList();
   }
 }

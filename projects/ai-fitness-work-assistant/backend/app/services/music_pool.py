@@ -49,6 +49,28 @@ def find_best_entry(
     return best.entry if best else None
 
 
+def find_best_entries(
+    session: Session,
+    scenario: str | None = None,
+    mood: str | None = None,
+    bpm: int | None = None,
+    duration: int | None = None,
+    limit: int = 5,
+    search_limit: int = 40,
+) -> list[MusicPoolEntry]:
+    entries = session.scalars(
+        select(MusicPoolEntry)
+        .order_by(MusicPoolEntry.score.desc(), MusicPoolEntry.created_at.desc())
+        .limit(search_limit)
+    ).all()
+    matches: list[PoolMatch] = []
+    for entry in entries:
+        score = _build_score(entry, scenario, mood, bpm, duration)
+        matches.append(PoolMatch(entry=entry, distance=score))
+    matches.sort(key=lambda match: match.distance, reverse=True)
+    return [match.entry for match in matches[:limit]]
+
+
 def store_entry(
     session: Session,
     prompt: str,
@@ -75,6 +97,26 @@ def store_entry(
     session.add(entry)
     session.flush()
     return entry
+
+
+def list_pool_entries_for_browse(
+    session: Session,
+    *,
+    scenario: str | None = None,
+    mood: str | None = None,
+    limit: int = 80,
+) -> list[MusicPoolEntry]:
+    """Return pool tracks for browsing / in-app playlists (distinct stream_url rows)."""
+    stmt = select(MusicPoolEntry).order_by(
+        MusicPoolEntry.score.desc(),
+        MusicPoolEntry.created_at.desc(),
+    )
+    if scenario:
+        stmt = stmt.where(MusicPoolEntry.scenario == scenario)
+    if mood:
+        stmt = stmt.where(MusicPoolEntry.mood == mood)
+    stmt = stmt.limit(limit)
+    return list(session.scalars(stmt).all())
 
 
 def prune_pool(session: Session, keep: int = 100) -> None:

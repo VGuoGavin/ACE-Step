@@ -20,7 +20,7 @@ from app.schemas.activity import ActivityStartRequest, ActivityStopRequest, Musi
 from app.schemas.auth import AuthResponse, LoginRequest, RegisterRequest
 from app.schemas.music import MusicGenerateResponse, MusicPoolEntrySchema
 from app.services.music import generate_music_task
-from app.services.music_pool import find_best_entry
+from app.services.music_pool import find_best_entries, list_pool_entries_for_browse
 from app.services.music_providers.factory import get_music_provider
 
 router = APIRouter()
@@ -199,27 +199,29 @@ def generate_music(
     db.commit()
 
     metadata = payload.dict(exclude={"user_id"})
-    pool_entry = find_best_entry(
+    pool_entries = find_best_entries(
         db,
         scenario=payload.mode,
         mood=payload.mood,
         bpm=payload.bpm,
         duration=payload.duration_seconds,
+        limit=8,
     )
-    if pool_entry:
-        pool_data = MusicPoolEntrySchema(
-            name=pool_entry.name,
-            prompt=pool_entry.prompt,
-            scenario=pool_entry.scenario,
-            mood=pool_entry.mood,
-            bpm=pool_entry.bpm,
-            duration_seconds=pool_entry.duration_seconds,
-            stream_url=pool_entry.stream_url,
-            tags=pool_entry.tags,
-            score=pool_entry.score,
+    pool_models = [
+        MusicPoolEntrySchema(
+            name=entry.name,
+            prompt=entry.prompt,
+            scenario=entry.scenario,
+            mood=entry.mood,
+            bpm=entry.bpm,
+            duration_seconds=entry.duration_seconds,
+            stream_url=entry.stream_url,
+            tags=entry.tags,
+            score=entry.score,
         )
-    else:
-        pool_data = None
+        for entry in pool_entries
+    ]
+    pool_data = pool_models[0] if pool_models else None
 
     generate_music_task.delay(task_id, prompt, metadata)
 
@@ -228,9 +230,43 @@ def generate_music(
         prompt=prompt,
         provider=provider.name,
         status="queued",
-        from_pool=pool_entry is not None,
+        from_pool=bool(pool_models),
         pool_entry=pool_data,
+        pool_entries=pool_models,
     )
+
+
+@router.get("/music/pool/entries")
+def browse_music_pool(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    scenario: str | None = None,
+    mood: str | None = None,
+    limit: int = Query(default=80, ge=1, le=200),
+):
+    _ = current_user
+    entries = list_pool_entries_for_browse(
+        db,
+        scenario=scenario,
+        mood=mood,
+        limit=limit,
+    )
+    return {
+        "items": [
+            {
+                "id": f"pool-{entry.id}",
+                "name": entry.name,
+                "prompt": entry.prompt,
+                "scenario": entry.scenario,
+                "mood": entry.mood,
+                "stream_url": entry.stream_url,
+                "provider": "pool",
+                "status": "completed",
+                "created_at": entry.created_at,
+            }
+            for entry in entries
+        ]
+    }
 
 
 @router.get("/music/history")
