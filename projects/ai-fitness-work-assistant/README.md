@@ -91,3 +91,4 @@ flutter run -d macos
 ## Version history
 
 - `2026-03-29`: Floating player now pulls ranked pool playlists (backend returns `pool_entries`, player displays multiple tracks) so Next/Prev cycles through cached songs instead of replaying a single track.
+- `2026-03-30`: Floating player switched to the shared `GlobalMusicPlayer`, so playback survives closing the music page, controls stay in sync across screens, and tapping Play with no history loads a default pool playlist. AppState now mirrors `musicHistory` to the global queue and exposes a helper to prime the default mix.

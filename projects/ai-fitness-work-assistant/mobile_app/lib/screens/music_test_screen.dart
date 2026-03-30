@@ -51,6 +51,7 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
     _descriptionController.dispose();
     _moodController.dispose();
     _bpmController.dispose();
+    _playerCompletionSub?.cancel();
     _player.dispose();
     super.dispose();
   }
