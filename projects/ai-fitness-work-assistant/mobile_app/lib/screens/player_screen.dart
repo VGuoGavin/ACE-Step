@@ -44,7 +44,9 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   void _onStateChange() {
     if (!mounted) return;
-    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _playDefaultQueue() async {

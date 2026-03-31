@@ -87,10 +87,12 @@ class AppState extends ChangeNotifier {
   String? currentPoolName;
   String? profileImagePath;
 
-  GlobalMusicPlayer get globalMusic => GlobalMusicPlayer.acquire(
-        onNotify: notifyListeners,
-        resolveStreamUrl: GlobalMusicPlayer.rewriteDockerHost,
-      );
+  GlobalMusicPlayer get globalMusic {
+    return GlobalMusicPlayer.acquire(
+      onNotify: notifyListeners,
+      resolveStreamUrl: GlobalMusicPlayer.rewriteDockerHost,
+    );
+  }
 
   VoidCallback get onMusicPlayerNotify => notifyListeners;
 
@@ -411,7 +413,7 @@ class AppState extends ChangeNotifier {
               'Playing cached mix: ${currentPoolName ?? 'pool track'}';
           musicRequestInProgress = false;
           musicHistory = merged;
-          unawaited(_syncGlobalQueueFromHistory());
+          unawaited(_syncGlobalQueueFromHistory(preservePlayback: false));
           notifyListeners();
           return;
         }
@@ -427,7 +429,7 @@ class AppState extends ChangeNotifier {
         final task = await _api.musicTaskStatus(current.accessToken, taskId);
         musicRequestStatus = 'Status: ${task.status}';
         musicHistory = _upsertMusicTaskAtFront(task, musicHistory);
-        unawaited(_syncGlobalQueueFromHistory());
+        unawaited(_syncGlobalQueueFromHistory(preservePlayback: false));
         notifyListeners();
 
         if (task.status == 'completed') {
@@ -461,7 +463,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _syncGlobalQueueFromHistory() async {
+  Future<void> _syncGlobalQueueFromHistory({bool preservePlayback = true}) async {
     final queue = musicHistory
         .where((item) => item.streamUrl != null && item.streamUrl!.isNotEmpty)
         .toList();
@@ -481,7 +483,7 @@ class AppState extends ChangeNotifier {
           })
         : -1;
     final startIndex = target >= 0 ? target : 0;
-    await globalMusic.setQueue(queue, startIndex: startIndex);
+    await globalMusic.setQueue(queue, startIndex: startIndex, preservePlayback: preservePlayback);
   }
 
   Future<void> playDefaultPoolMusic({

@@ -42,7 +42,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       bottomNavigationBar: NavigationBarTheme(
         data: NavigationBarThemeData(
           backgroundColor: scheme.surfaceContainer,
-          indicatorColor: scheme.primary.withOpacity(0.16),
+          indicatorColor: scheme.primary.withValues(alpha: 0.16),
           labelTextStyle: WidgetStateProperty.resolveWith(
             (states) => const TextStyle(fontWeight: FontWeight.w600),
           ),
@@ -108,7 +108,9 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
 
   void _onStateChange() {
     if (!mounted) return;
-    setState(() {});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   Future<void> _playDefaultQueue() async {
@@ -188,7 +190,7 @@ class _FloatingPlayerState extends State<FloatingPlayer> {
                       borderRadius: BorderRadius.circular(30),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.25),
+                          color: Colors.black.withValues(alpha: 0.25),
                           blurRadius: 10,
                         ),
                       ],

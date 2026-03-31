@@ -47,6 +47,8 @@ class GlobalMusicPlayer {
 
   AudioPlayer? _player;
   StreamSubscription<PlayerState>? _stateSub;
+  StreamSubscription<Duration>? _durationSub;
+  StreamSubscription<Duration>? _positionSub;
 
   List<MusicTaskHistoryItem> queue = [];
   int currentIndex = 0;
@@ -65,6 +67,22 @@ class GlobalMusicPlayer {
     _stateSub = _player!.onPlayerStateChanged.listen((state) {
       playing = state == PlayerState.playing;
       onNotify();
+    });
+
+    // Auto-play next track when current finishes
+    Duration? duration;
+    _durationSub = _player!.onDurationChanged.listen((d) {
+      duration = d;
+    });
+
+    _positionSub = _player!.onPositionChanged.listen((position) {
+      if (duration != null &&
+          position.inMilliseconds > 0 &&
+          duration!.inMilliseconds > 0 &&
+          position.inMilliseconds >= duration!.inMilliseconds - 500) {
+        // Track is nearly finished, skip to next
+        unawaited(skipNext());
+      }
     });
   }
 
@@ -98,14 +116,24 @@ class GlobalMusicPlayer {
   }
 
   /// Replaces the queue and optionally starts playback at [startIndex].
+  /// If [preservePlayback] is true and the queue is already playing, maintains current playback.
   Future<void> setQueue(
     List<MusicTaskHistoryItem> items, {
     int startIndex = 0,
     bool autoplay = true,
+    bool preservePlayback = false,
   }) async {
     final withUrl = items
         .where((e) => e.streamUrl != null && e.streamUrl!.isNotEmpty)
         .toList();
+
+    // If preserving playback and currently playing, just update queue without restarting
+    if (preservePlayback && playing && queue.isNotEmpty && withUrl.isNotEmpty) {
+      queue = withUrl;
+      onNotify();
+      return;
+    }
+
     queue = withUrl;
     if (queue.isEmpty) {
       currentIndex = 0;
@@ -161,7 +189,11 @@ class GlobalMusicPlayer {
 
   Future<void> dispose() async {
     await _stateSub?.cancel();
+    await _durationSub?.cancel();
+    await _positionSub?.cancel();
     _stateSub = null;
+    _durationSub = null;
+    _positionSub = null;
     await _player?.dispose();
     _player = null;
   }
