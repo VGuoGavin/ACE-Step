@@ -404,9 +404,14 @@ def generate_music(
         raise HTTPException(status_code=403, detail="cannot request for another user")
 
     description = (payload.description or "").strip()
-    prompt = description if description else (
+    structured_context = (
         f"mode={payload.mode}, mood={payload.mood}, instrumental={payload.instrumental}, "
         f"bpm={payload.bpm}, duration={payload.duration_seconds}s"
+    )
+    prompt = (
+        f"user_request={description}; {structured_context}"
+        if description
+        else structured_context
     )
     provider = get_music_provider()
 

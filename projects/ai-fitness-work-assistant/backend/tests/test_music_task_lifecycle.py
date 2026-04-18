@@ -273,3 +273,38 @@ def test_dispatch_generation_acestep_uses_provider_specific_burst_cap(client, mo
     )
     assert resp.status_code == 200
     assert called["count"] == 1
+
+
+def test_generate_music_prompt_keeps_custom_style_and_structured_context(client, monkeypatch):
+    headers, user_id, activity_id = _register_and_start(client)
+
+    captured_prompts: list[str] = []
+
+    def _delay(_task_id, prompt, *_args, **_kwargs):
+        captured_prompts.append(prompt)
+
+    monkeypatch.setattr(routes.generate_music_task, "delay", _delay)
+
+    resp = client.post(
+        "/music/generate",
+        headers=headers,
+        json={
+            "user_id": user_id,
+            "activity_id": activity_id,
+            "mode": "reading",
+            "mood": "calm",
+            "bpm": 70,
+            "duration_seconds": 90,
+            "instrumental": True,
+            "description": "古风安静阅读，不要鼓点太重",
+        },
+    )
+
+    assert resp.status_code == 200
+    assert captured_prompts
+    prompt = captured_prompts[0]
+    assert "古风" in prompt
+    assert "mode=reading" in prompt
+    assert "mood=calm" in prompt
+    assert "bpm=70" in prompt
+    assert "duration=90s" in prompt

@@ -100,6 +100,30 @@ def _tokenize(value: str | None) -> set[str]:
             t = t[:-2]
         normalized.add(alias_map.get(t, t))
 
+    # Chinese prompts often come as contiguous text without spaces. Add
+    # phrase-level aliases so style and intent keywords still participate in
+    # overlap scoring for free-text matching.
+    phrase_aliases = {
+        "古风": "gufeng",
+        "国风": "gufeng",
+        "gufeng": "gufeng",
+        "chinese style": "gufeng",
+        "chinese traditional": "gufeng",
+        "古筝": "guzheng",
+        "guzheng": "guzheng",
+        "阅读": "reading",
+        "安静": "calm",
+        "鼓点": "percussive",
+    }
+    negated_percussive = bool(re.search(r"(不要|别|避免|no)\s*鼓点", text))
+    for phrase, canonical in phrase_aliases.items():
+        if phrase in text:
+            if canonical == "percussive" and negated_percussive:
+                continue
+            normalized.add(canonical)
+    if negated_percussive:
+        normalized.add("no_percussive")
+
     return normalized
 
 
@@ -211,6 +235,16 @@ def _build_score(
         entry_text_tokens = _tokenize(entry.prompt) | _tokenize(entry.name) | _tokenize(entry.tags) | _tokenize(entry.scenario) | _tokenize(entry.mood)
         text_overlap = _match_overlap(query_text_tokens, entry_text_tokens)
         score += min(18, text_overlap * 2.5)
+
+        # Style fidelity is product-critical for custom requests (e.g. 古风).
+        # Give additional weight when style-specific tokens overlap.
+        style_tokens = {"gufeng", "guzheng", "cinematic", "ambient", "electronic", "percussive"}
+        style_overlap = len((query_text_tokens & style_tokens) & entry_text_tokens)
+        score += min(10, style_overlap * 4)
+
+        if "no_percussive" in query_text_tokens and "percussive" in entry_text_tokens:
+            score -= 8
+
         if text_overlap == 0:
             score -= 12
 
