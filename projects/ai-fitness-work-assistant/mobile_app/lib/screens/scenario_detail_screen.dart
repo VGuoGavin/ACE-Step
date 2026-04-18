@@ -41,6 +41,12 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
     _promptController = TextEditingController(text: widget.scenario.prompt);
     _bpm = 110;
     _duration = widget.scenario.duration.toDouble();
+    unawaited(
+      widget.state.activateMusicContext(
+        mode: _activityType,
+        mood: widget.scenario.mood,
+      ),
+    );
   }
 
   @override

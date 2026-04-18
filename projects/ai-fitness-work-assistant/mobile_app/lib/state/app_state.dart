@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/auth_session.dart';
@@ -67,6 +68,22 @@ class ScenarioSessionState {
   });
 }
 
+class MusicContextSnapshot {
+  final List<MusicTaskHistoryItem> history;
+  final String? lastStreamUrl;
+  final String? resumeStreamUrl;
+  final String? poolName;
+  final String requestStatus;
+
+  const MusicContextSnapshot({
+    required this.history,
+    required this.lastStreamUrl,
+    required this.resumeStreamUrl,
+    required this.poolName,
+    required this.requestStatus,
+  });
+}
+
 class AppState extends ChangeNotifier {
   static const int _maxTrackPoints = 2000;
   final ApiClient _api = ApiClient();
@@ -90,6 +107,8 @@ class AppState extends ChangeNotifier {
   String? lastMusicStreamUrl;
   String? currentPoolName;
   String? _activeMusicContextKey;
+  final Map<String, MusicContextSnapshot> _musicContextSnapshots =
+      <String, MusicContextSnapshot>{};
   String? profileImagePath;
 
   GlobalMusicPlayer get globalMusic {
@@ -162,6 +181,7 @@ class AppState extends ChangeNotifier {
     refillInProgress = false;
     lastMatchedPoolCount = null;
     _activeMusicContextKey = null;
+    _musicContextSnapshots.clear();
     profileImagePath = null;
     notifyListeners();
   }
@@ -357,6 +377,70 @@ class AppState extends ChangeNotifier {
     return previousContextKey != nextContextKey;
   }
 
+  @visibleForTesting
+  String? get activeMusicContextKey => _activeMusicContextKey;
+
+  @visibleForTesting
+  int get cachedMusicContextCount => _musicContextSnapshots.length;
+
+  Future<void> activateMusicContext({
+    required String mode,
+    required String mood,
+  }) async {
+    if (musicRequestInProgress) return;
+    final nextContextKey = musicContextKey(mode: mode, mood: mood);
+    if (_activeMusicContextKey == nextContextKey) return;
+
+    _cacheActiveMusicContextSnapshot();
+    _activeMusicContextKey = nextContextKey;
+
+    final snapshot = _musicContextSnapshots[nextContextKey];
+    if (snapshot == null) {
+      musicHistory = const [];
+      lastMusicStreamUrl = null;
+      currentPoolName = null;
+      musicRequestStatus = 'Ready to request music';
+      await globalMusic.stopAndClear();
+      notifyListeners();
+      return;
+    }
+
+    musicHistory = List<MusicTaskHistoryItem>.of(snapshot.history);
+    currentPoolName = snapshot.poolName;
+    musicRequestStatus = snapshot.requestStatus;
+    lastMusicStreamUrl =
+        (snapshot.resumeStreamUrl != null && snapshot.resumeStreamUrl!.isNotEmpty)
+        ? snapshot.resumeStreamUrl
+        : snapshot.lastStreamUrl;
+
+    await _syncGlobalQueueFromHistory(preservePlayback: false);
+    notifyListeners();
+  }
+
+  void _cacheActiveMusicContextSnapshot() {
+    final key = _activeMusicContextKey;
+    if (key == null || key.isEmpty) return;
+
+    final hasState =
+        musicHistory.isNotEmpty ||
+        ((lastMusicStreamUrl ?? '').isNotEmpty) ||
+        ((currentPoolName ?? '').isNotEmpty);
+    if (!hasState) return;
+
+    final resumeStreamUrl =
+        globalMusic.currentItem?.streamUrl?.trim().isNotEmpty == true
+        ? globalMusic.currentItem!.streamUrl
+        : lastMusicStreamUrl;
+
+    _musicContextSnapshots[key] = MusicContextSnapshot(
+      history: List<MusicTaskHistoryItem>.of(musicHistory),
+      lastStreamUrl: lastMusicStreamUrl,
+      resumeStreamUrl: resumeStreamUrl,
+      poolName: currentPoolName,
+      requestStatus: musicRequestStatus,
+    );
+  }
+
   Future<void> requestMusic({
     required String prompt,
     String mode = 'working',
@@ -368,10 +452,6 @@ class AppState extends ChangeNotifier {
     final current = session;
     if (current == null) return;
     final nextContextKey = musicContextKey(mode: mode, mood: mood);
-    final shouldResetContext = shouldResetHistoryForMusicContext(
-      previousContextKey: _activeMusicContextKey,
-      nextContextKey: nextContextKey,
-    );
 
     if (musicRequestInProgress) {
       musicRequestStatus = 'A music request is already in progress';
@@ -379,13 +459,9 @@ class AppState extends ChangeNotifier {
       return;
     }
 
-    if (shouldResetContext) {
-      musicHistory = const [];
-      lastMusicStreamUrl = null;
-      currentPoolName = null;
-      unawaited(globalMusic.stopAndClear());
+    if (_activeMusicContextKey != nextContextKey) {
+      await activateMusicContext(mode: mode, mood: mood);
     }
-    _activeMusicContextKey = nextContextKey;
 
     musicRequestInProgress = true;
     refillInProgress = false;
@@ -594,6 +670,7 @@ class AppState extends ChangeNotifier {
         .toList();
     if (queue.isEmpty) {
       await globalMusic.stopAndClear();
+      _cacheActiveMusicContextSnapshot();
       return;
     }
     final target = lastMusicStreamUrl != null
@@ -613,6 +690,7 @@ class AppState extends ChangeNotifier {
       startIndex: startIndex,
       preservePlayback: preservePlayback,
     );
+    _cacheActiveMusicContextSnapshot();
   }
 
   Future<void> playDefaultPoolMusic({
