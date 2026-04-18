@@ -63,7 +63,7 @@ class GlobalMusicPlayer {
   final void Function() onNotify;
   final String Function(String url) resolveStreamUrl;
 
-  static const Duration overlapWindow = Duration(seconds: 5);
+  static const Duration overlapWindow = Duration(seconds: 8);
   static const Duration _fadeStep = Duration(milliseconds: 100);
 
   AudioPlayer? _activePlayer;
@@ -75,6 +75,7 @@ class GlobalMusicPlayer {
   Duration? _activeDuration;
   int _playbackGeneration = 0;
   bool _crossfadeInProgress = false;
+  bool _durationProbeInFlight = false;
 
   List<MusicTaskHistoryItem> queue = [];
   int currentIndex = 0;
@@ -113,6 +114,16 @@ class GlobalMusicPlayer {
     });
 
     _positionSub = player.onPositionChanged.listen((position) {
+      if (_activeDuration == null && !_durationProbeInFlight) {
+        _durationProbeInFlight = true;
+        unawaited(() async {
+          try {
+            _activeDuration = await player.getDuration();
+          } finally {
+            _durationProbeInFlight = false;
+          }
+        }());
+      }
       if (_crossfadeInProgress || queue.length < 2) return;
       if (!shouldStartOverlapTransition(
         duration: _activeDuration,
