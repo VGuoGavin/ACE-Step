@@ -315,6 +315,22 @@ class GlobalMusicPlayer {
   /// Replaces the queue and optionally starts playback at [startIndex].
   /// If [preservePlayback] is true and the queue is already playing, maintains current playback.
   @visibleForTesting
+  static bool shouldPreserveQueueOnRefill({
+    required bool preservePlayback,
+    required bool isPlaying,
+    required String? currentActiveUrl,
+    required bool hasExistingQueue,
+    required bool hasIncomingQueue,
+  }) {
+    if (!preservePlayback || !hasExistingQueue || !hasIncomingQueue) {
+      return false;
+    }
+    if (isPlaying) return true;
+    final hasActiveUrl = (currentActiveUrl ?? '').trim().isNotEmpty;
+    return hasActiveUrl;
+  }
+
+  @visibleForTesting
   static List<T> reorderForSeamlessRefill<T>({
     required List<T> existingQueue,
     required List<T> incomingQueue,
@@ -369,9 +385,16 @@ class GlobalMusicPlayer {
         .where((e) => e.streamUrl != null && e.streamUrl!.isNotEmpty)
         .toList();
 
-    // If preserving playback and currently playing, just update queue without restarting.
-    // Keep currentIndex aligned to the active URL so auto-next doesn't replay the same track.
-    if (preservePlayback && playing && queue.isNotEmpty && withUrl.isNotEmpty) {
+    // If preserving playback and we have an active track context (playing or paused),
+    // just update queue without restarting. Keep currentIndex aligned to the active URL
+    // so auto-next doesn't replay the same track.
+    if (shouldPreserveQueueOnRefill(
+      preservePlayback: preservePlayback,
+      isPlaying: playing,
+      currentActiveUrl: activeUrl,
+      hasExistingQueue: queue.isNotEmpty,
+      hasIncomingQueue: withUrl.isNotEmpty,
+    )) {
       final currentActive = activeUrl;
       final reorderedQueue = reorderForSeamlessRefill<MusicTaskHistoryItem>(
         existingQueue: queue,

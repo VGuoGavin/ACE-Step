@@ -48,4 +48,42 @@ void main() {
       expect(reordered, equals(const ['x', 'a', 'b', 'c']));
     });
   });
+
+  group('GlobalMusicPlayer.shouldPreserveQueueOnRefill', () {
+    test('true while playing with preservePlayback enabled', () {
+      final shouldPreserve = GlobalMusicPlayer.shouldPreserveQueueOnRefill(
+        preservePlayback: true,
+        isPlaying: true,
+        currentActiveUrl: null,
+        hasExistingQueue: true,
+        hasIncomingQueue: true,
+      );
+
+      expect(shouldPreserve, isTrue);
+    });
+
+    test('true when paused but has active url', () {
+      final shouldPreserve = GlobalMusicPlayer.shouldPreserveQueueOnRefill(
+        preservePlayback: true,
+        isPlaying: false,
+        currentActiveUrl: 'stream://current',
+        hasExistingQueue: true,
+        hasIncomingQueue: true,
+      );
+
+      expect(shouldPreserve, isTrue);
+    });
+
+    test('false when no active playback context', () {
+      final shouldPreserve = GlobalMusicPlayer.shouldPreserveQueueOnRefill(
+        preservePlayback: true,
+        isPlaying: false,
+        currentActiveUrl: null,
+        hasExistingQueue: true,
+        hasIncomingQueue: true,
+      );
+
+      expect(shouldPreserve, isFalse);
+    });
+  });
 }
