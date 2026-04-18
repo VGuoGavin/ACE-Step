@@ -90,5 +90,31 @@ void main() {
       expect(state.currentPoolName, equals('Run Mix'));
       expect(state.musicRequestStatus, equals('Running status'));
     });
+
+    test('retainOnlyGeneratedRefillEntries keeps only generated stream url', () {
+      final task = _history('task-1', streamUrl: 'stream://generated', prompt: 'new');
+      final filtered = AppState.retainOnlyGeneratedRefillEntries(
+        task: task,
+        playlistHistory: [
+          _history('pool-1', streamUrl: 'stream://pool1'),
+          _history('pool-2', streamUrl: 'stream://pool2'),
+          _history('generated', streamUrl: 'stream://generated'),
+        ],
+      );
+
+      expect(filtered.map((e) => e.streamUrl), equals(['stream://generated']));
+    });
+
+    test('retainOnlyGeneratedRefillEntries drops playlist when task stream empty', () {
+      final task = _history('task-1', streamUrl: null, prompt: 'new');
+      final filtered = AppState.retainOnlyGeneratedRefillEntries(
+        task: task,
+        playlistHistory: [
+          _history('pool-1', streamUrl: 'stream://pool1'),
+        ],
+      );
+
+      expect(filtered, isEmpty);
+    });
   });
 }

@@ -547,7 +547,8 @@ class AppState extends ChangeNotifier {
 
       if (result.status == 'completed') {
         refillInProgress = false;
-        await refreshHistory(mergeMusicHistory: true);
+        await _refreshActivityHistoryOnly();
+        notifyListeners();
         return;
       }
 
@@ -569,10 +570,14 @@ class AppState extends ChangeNotifier {
         refillInProgress =
             task.status == 'queued' || task.status == 'processing';
 
-        final playlistHistory = _playlistEntriesToHistory(
+        var playlistHistory = _playlistEntriesToHistory(
           taskId: task.id,
           playlistEntries: statusResult.playlistEntries,
           fallbackPrompt: task.prompt,
+        );
+        playlistHistory = _retainOnlyGeneratedRefillEntries(
+          task: task,
+          playlistHistory: playlistHistory,
         );
         musicHistory = _mergeMusicHistoryByStreamOrId(
           primary: [task, ...playlistHistory],
@@ -596,7 +601,8 @@ class AppState extends ChangeNotifier {
           refillInProgress = false;
           lastMusicStreamUrl = task.streamUrl ?? lastMusicStreamUrl;
           musicRequestStatus = 'Completed';
-          await refreshHistory(mergeMusicHistory: true);
+          await _refreshActivityHistoryOnly();
+          notifyListeners();
           return;
         }
         if (task.status == 'failed') {
@@ -614,21 +620,24 @@ class AppState extends ChangeNotifier {
           musicRequestStatus = hasFallbackPlayback
               ? 'Refill failed, staying on cached pool mix: $failureReason'
               : 'Error: refill failed: $failureReason';
-          await refreshHistory(mergeMusicHistory: true);
+          await _refreshActivityHistoryOnly();
+          notifyListeners();
           return;
         }
         if (task.status == 'cancelled') {
           refillInProgress = false;
           musicRequestStatus =
               'Cancelled: ${task.errorMessage ?? 'activity ended'}';
-          await refreshHistory(mergeMusicHistory: true);
+          await _refreshActivityHistoryOnly();
+          notifyListeners();
           return;
         }
       }
 
       musicRequestStatus =
           'Refill still running in background. Pull to refresh for latest tracks.';
-      await refreshHistory(mergeMusicHistory: true);
+      await _refreshActivityHistoryOnly();
+      notifyListeners();
     } catch (error) {
       final hasFallbackPlayback =
           (lastMusicStreamUrl != null && lastMusicStreamUrl!.isNotEmpty) ||
@@ -644,10 +653,16 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshHistory({bool mergeMusicHistory = false}) async {
+  Future<void> _refreshActivityHistoryOnly() async {
     final current = session;
     if (current == null) return;
     activityHistory = await _api.activitiesHistory(current.accessToken);
+  }
+
+  Future<void> refreshHistory({bool mergeMusicHistory = false}) async {
+    final current = session;
+    if (current == null) return;
+    await _refreshActivityHistoryOnly();
     final fetchedMusicHistory = await _api.musicHistory(current.accessToken);
     musicHistory = mergeMusicHistory
         ? _mergeMusicHistoryByStreamOrId(
@@ -742,6 +757,26 @@ class AppState extends ChangeNotifier {
       addHistory(item);
     }
     return merged;
+  }
+
+  @visibleForTesting
+  static List<MusicTaskHistoryItem> retainOnlyGeneratedRefillEntries({
+    required MusicTaskHistoryItem task,
+    required List<MusicTaskHistoryItem> playlistHistory,
+  }) {
+    final stream = task.streamUrl?.trim() ?? '';
+    if (stream.isEmpty) return const [];
+    return playlistHistory.where((entry) => entry.streamUrl == stream).toList();
+  }
+
+  List<MusicTaskHistoryItem> _retainOnlyGeneratedRefillEntries({
+    required MusicTaskHistoryItem task,
+    required List<MusicTaskHistoryItem> playlistHistory,
+  }) {
+    return retainOnlyGeneratedRefillEntries(
+      task: task,
+      playlistHistory: playlistHistory,
+    );
   }
 
   List<MusicTaskHistoryItem> _playlistEntriesToHistory({
