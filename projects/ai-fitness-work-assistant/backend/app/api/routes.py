@@ -2,7 +2,7 @@ import hashlib
 import json
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 from uuid import uuid4
@@ -99,6 +99,18 @@ def _sanitize_stream_url_for_response(stream_url: str | None) -> str | None:
     if "/v1/audio?path=" in stream_url:
         return None
     return stream_url
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _as_utc_iso(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.isoformat()
 
 
 def _build_request_fingerprint(*, user_id: str, activity_id: str | None, mode: str, mood: str, bpm: int, duration_seconds: int, description: str) -> str:
@@ -298,7 +310,7 @@ def start_activity(
         id=str(uuid4()),
         user_id=current_user.id,
         activity_type=payload.activity_type,
-        started_at=datetime.utcnow(),
+        started_at=_utc_now(),
         latitude=payload.latitude,
         longitude=payload.longitude,
     )
@@ -325,7 +337,7 @@ def stop_activity(
 
     activity.duration_seconds = payload.duration_seconds
     activity.distance_km = payload.distance_km or 0
-    activity.ended_at = datetime.utcnow()
+    activity.ended_at = _utc_now()
     activity.summary = "Consistent effort detected. Keep focus and recovery balanced."
 
     active_tasks = (
@@ -342,7 +354,7 @@ def stop_activity(
         task.is_cancel_requested = True
         task.status = "cancelled"
         task.error_message = "Cancelled because activity ended"
-        task.completed_at = datetime.utcnow()
+        task.completed_at = _utc_now()
         cancelled_task_ids.append(task.id)
 
     db.commit()
@@ -380,8 +392,8 @@ def activities_history(
             {
                 "id": item.id,
                 "activity_type": item.activity_type,
-                "started_at": item.started_at,
-                "ended_at": item.ended_at,
+                "started_at": _as_utc_iso(item.started_at),
+                "ended_at": _as_utc_iso(item.ended_at),
                 "duration_seconds": item.duration_seconds,
                 "distance_km": item.distance_km,
                 "summary": item.summary,
@@ -527,7 +539,7 @@ def generate_music(
         stream_url=None if need_generation else (pool_data.stream_url if pool_data else None),
         request_fingerprint=request_fingerprint,
         activity_id=resolved_activity_id,
-        completed_at=None if need_generation else datetime.utcnow(),
+        completed_at=None if need_generation else _utc_now(),
         pool_entries_snapshot=json.dumps([item.model_dump() for item in pool_models], ensure_ascii=False),
     )
 
@@ -645,8 +657,8 @@ def music_tasks_history(
                 "stream_url": _sanitize_stream_url_for_response(item.stream_url),
                 "activity_id": item.activity_id,
                 "is_cancel_requested": item.is_cancel_requested,
-                "created_at": item.created_at,
-                "completed_at": item.completed_at,
+                "created_at": _as_utc_iso(item.created_at),
+                "completed_at": _as_utc_iso(item.completed_at),
             }
             for item in items
         ],

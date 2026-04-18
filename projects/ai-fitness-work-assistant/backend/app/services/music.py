@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -15,6 +15,10 @@ from app.services.music_providers.factory import get_music_provider
 
 celery_app = Celery("music_worker", broker=settings.redis_url, backend=settings.redis_url)
 RUNTIME_EVALUATION_REPORT_PATH = Path(__file__).resolve().parents[2] / "evaluation_reports.jsonl"
+
+
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
 
 
 FEATURE_TAG_PATTERNS: tuple[tuple[str, str], ...] = (
@@ -184,7 +188,7 @@ def _append_runtime_evaluation_report(
         "status": status,
         "stream_url": stream_url,
         "error_message": error_message,
-        "created_at": datetime.utcnow().isoformat(),
+        "created_at": _utc_now().isoformat(),
     }
 
     RUNTIME_EVALUATION_REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -202,7 +206,7 @@ def generate_music_task(task_id: str, prompt: str, payload: Mapping[str, Any] | 
         if task and task.is_cancel_requested:
             task.status = "cancelled"
             task.error_message = "Cancelled before generation started"
-            task.completed_at = datetime.utcnow()
+            task.completed_at = _utc_now()
             db.commit()
             return {
                 "task_id": task_id,
@@ -227,7 +231,7 @@ def generate_music_task(task_id: str, prompt: str, payload: Mapping[str, Any] | 
             task.status = "cancelled"
             task.error_message = "Cancelled while generation was in progress"
             task.stream_url = None
-            task.completed_at = datetime.utcnow()
+            task.completed_at = _utc_now()
             db.commit()
             return {
                 "task_id": task_id,
@@ -242,7 +246,7 @@ def generate_music_task(task_id: str, prompt: str, payload: Mapping[str, Any] | 
             task.status = result.status
             task.stream_url = result.stream_url
             task.error_message = result.error_message
-            task.completed_at = datetime.utcnow()
+            task.completed_at = _utc_now()
             db.commit()
 
         if result.stream_url and result.status == "completed":
@@ -300,7 +304,7 @@ def generate_music_task(task_id: str, prompt: str, payload: Mapping[str, Any] | 
                     task.status = final_status
                     task.stream_url = final_stream_url
                     task.error_message = final_error_message
-                    task.completed_at = datetime.utcnow()
+                    task.completed_at = _utc_now()
                     db.commit()
 
             _append_runtime_evaluation_report(

@@ -308,3 +308,25 @@ def test_generate_music_prompt_keeps_custom_style_and_structured_context(client,
     assert "mood=calm" in prompt
     assert "bpm=70" in prompt
     assert "duration=90s" in prompt
+
+
+def test_activity_history_returns_timezone_aware_timestamps(client):
+    headers, _user_id, activity_id = _register_and_start(client)
+
+    stop = client.post(
+        "/activities/stop",
+        headers=headers,
+        json={"activity_id": activity_id, "duration_seconds": 120, "distance_km": 1.2},
+    )
+    assert stop.status_code == 200
+
+    history = client.get("/activities/history", headers=headers)
+    assert history.status_code == 200
+    items = history.json()["items"]
+    assert items
+
+    started_at = items[0]["started_at"]
+    ended_at = items[0]["ended_at"]
+
+    assert started_at.endswith("+00:00") or started_at.endswith("Z")
+    assert ended_at.endswith("+00:00") or ended_at.endswith("Z")

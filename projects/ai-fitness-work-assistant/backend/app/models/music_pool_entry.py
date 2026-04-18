@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, Float, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,4 +24,4 @@ class MusicPoolEntry(Base):
     clap_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     pann_flags: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     librosa_reasons: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(default=lambda: datetime.now(timezone.utc))
