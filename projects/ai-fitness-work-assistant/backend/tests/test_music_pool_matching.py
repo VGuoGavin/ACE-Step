@@ -138,7 +138,7 @@ def test_find_best_entries_respects_negated_percussion_intent_in_free_text():
         )
         db.commit()
 
-        results = find_best_entries(
+        zh_results = find_best_entries(
             db,
             scenario="reading",
             mood="calm",
@@ -148,6 +148,18 @@ def test_find_best_entries_respects_negated_percussion_intent_in_free_text():
             limit=2,
             search_limit=20,
         )
+        en_results = find_best_entries(
+            db,
+            scenario="reading",
+            mood="calm",
+            bpm=70,
+            duration=90,
+            free_text="calm reading gufeng, no drums please",
+            limit=2,
+            search_limit=20,
+        )
 
-    assert len(results) == 2
-    assert results[0].stream_url == "https://example.com/reading-gufeng-soft.mp3"
+    assert len(zh_results) == 2
+    assert zh_results[0].stream_url == "https://example.com/reading-gufeng-soft.mp3"
+    assert len(en_results) == 2
+    assert en_results[0].stream_url == "https://example.com/reading-gufeng-soft.mp3"

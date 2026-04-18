@@ -115,7 +115,12 @@ def _tokenize(value: str | None) -> set[str]:
         "安静": "calm",
         "鼓点": "percussive",
     }
-    negated_percussive = bool(re.search(r"(不要|别|避免|no)\s*鼓点", text))
+    negated_percussive = bool(
+        re.search(
+            r"((不要|别|避免)\s*(鼓|鼓点|打击乐)|\b(no|without|avoid)\b\s*(drum|drums|beats|percussion))",
+            text,
+        )
+    )
     for phrase, canonical in phrase_aliases.items():
         if phrase in text:
             if canonical == "percussive" and negated_percussive:
@@ -123,6 +128,7 @@ def _tokenize(value: str | None) -> set[str]:
             normalized.add(canonical)
     if negated_percussive:
         normalized.add("no_percussive")
+        normalized.discard("percussive")
 
     return normalized
 
