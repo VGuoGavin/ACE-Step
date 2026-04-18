@@ -63,10 +63,18 @@ class GlobalMusicPlayer {
   final void Function() onNotify;
   final String Function(String url) resolveStreamUrl;
 
-  AudioPlayer? _player;
+  static const Duration overlapWindow = Duration(seconds: 5);
+  static const Duration _fadeStep = Duration(milliseconds: 100);
+
+  AudioPlayer? _activePlayer;
+  AudioPlayer? _standbyPlayer;
   StreamSubscription<PlayerState>? _stateSub;
   StreamSubscription<Duration>? _durationSub;
   StreamSubscription<Duration>? _positionSub;
+  StreamSubscription<void>? _completeSub;
+  Duration? _activeDuration;
+  int _playbackGeneration = 0;
+  bool _crossfadeInProgress = false;
 
   List<MusicTaskHistoryItem> queue = [];
   int currentIndex = 0;
@@ -80,28 +88,58 @@ class GlobalMusicPlayer {
   }
 
   Future<void> _ensurePlayer() async {
-    if (_player != null) return;
-    _player = AudioPlayer();
-    _stateSub = _player!.onPlayerStateChanged.listen((state) {
-      playing = state == PlayerState.playing;
+    if (_activePlayer != null && _standbyPlayer != null) return;
+    _activePlayer ??= AudioPlayer();
+    _standbyPlayer ??= AudioPlayer();
+    await _attachActivePlayerListeners();
+  }
+
+  Future<void> _attachActivePlayerListeners() async {
+    await _stateSub?.cancel();
+    await _durationSub?.cancel();
+    await _positionSub?.cancel();
+    await _completeSub?.cancel();
+
+    final player = _activePlayer;
+    if (player == null) return;
+
+    _stateSub = player.onPlayerStateChanged.listen((state) {
+      playing = state == PlayerState.playing || _crossfadeInProgress;
       onNotify();
     });
 
-    // Auto-play next track when current finishes
-    Duration? duration;
-    _durationSub = _player!.onDurationChanged.listen((d) {
-      duration = d;
+    _durationSub = player.onDurationChanged.listen((d) {
+      _activeDuration = d;
     });
 
-    _positionSub = _player!.onPositionChanged.listen((position) {
-      if (duration != null &&
-          position.inMilliseconds > 0 &&
-          duration!.inMilliseconds > 0 &&
-          position.inMilliseconds >= duration!.inMilliseconds - 500) {
-        // Track is nearly finished, skip to next
-        unawaited(skipNext());
+    _positionSub = player.onPositionChanged.listen((position) {
+      if (_crossfadeInProgress || queue.length < 2) return;
+      if (!shouldStartOverlapTransition(
+        duration: _activeDuration,
+        position: position,
+        overlap: overlapWindow,
+      )) {
+        return;
       }
+      unawaited(_startOverlapTransition());
     });
+
+    _completeSub = player.onPlayerComplete.listen((_) {
+      if (_crossfadeInProgress || queue.length < 2) return;
+      unawaited(skipNext());
+    });
+  }
+
+  @visibleForTesting
+  static bool shouldStartOverlapTransition({
+    required Duration? duration,
+    required Duration position,
+    required Duration overlap,
+  }) {
+    if (duration == null || overlap <= Duration.zero) return false;
+    if (duration <= overlap) return false;
+    final remaining = duration - position;
+    return remaining > Duration.zero && remaining <= overlap;
   }
 
   String playbackUrlForItem(MusicTaskHistoryItem item) {
@@ -160,6 +198,62 @@ class GlobalMusicPlayer {
     return UrlSource(_rewriteToLocalAudioProxy(url));
   }
 
+  Future<void> _startOverlapTransition() async {
+    if (_crossfadeInProgress || queue.length < 2) return;
+    final active = _activePlayer;
+    final standby = _standbyPlayer;
+    if (active == null || standby == null) return;
+
+    final generation = _playbackGeneration;
+    final nextIndex = (currentIndex + 1) % queue.length;
+    final nextItem = queue[nextIndex];
+    final nextUrl = playbackUrlForItem(nextItem);
+
+    _crossfadeInProgress = true;
+    onNotify();
+
+    try {
+      await standby.stop();
+      await standby.release();
+      await standby.setVolume(0.0);
+      await standby.play(_sourceForUrl(nextUrl));
+      await standby.setVolume(0.0);
+
+      final stepCount = (overlapWindow.inMilliseconds ~/ _fadeStep.inMilliseconds)
+          .clamp(1, 200);
+      for (var i = 1; i <= stepCount; i++) {
+        if (generation != _playbackGeneration) return;
+        final ratio = i / stepCount;
+        await active.setVolume(1.0 - ratio);
+        await standby.setVolume(ratio);
+        await Future.delayed(_fadeStep);
+      }
+      if (generation != _playbackGeneration) return;
+
+      await active.stop();
+      await active.release();
+
+      _activePlayer = standby;
+      _standbyPlayer = active;
+      currentIndex = nextIndex;
+      activeUrl = nextUrl;
+      _activeDuration = null;
+      await _attachActivePlayerListeners();
+      await _activePlayer!.setVolume(1.0);
+      playing = true;
+      onNotify();
+    } catch (_) {
+      if (generation != _playbackGeneration) return;
+      await playItemAt(nextIndex);
+      return;
+    } finally {
+      if (generation == _playbackGeneration) {
+        _crossfadeInProgress = false;
+        onNotify();
+      }
+    }
+  }
+
   Future<void> playItemAt(int index, {int attempted = 0}) async {
     if (queue.isEmpty) return;
     final n = queue.length;
@@ -169,10 +263,22 @@ class GlobalMusicPlayer {
     final url = playbackUrlForItem(item);
     activeUrl = url;
     await _ensurePlayer();
+    _playbackGeneration += 1;
+    _crossfadeInProgress = false;
+    final active = _activePlayer;
+    final standby = _standbyPlayer;
+    if (active == null || standby == null) return;
     try {
-      await _player!.stop();
-      await _player!.release();
-      await _player!.play(_sourceForUrl(url));
+      await standby.stop();
+      await standby.release();
+      await active.stop();
+      await active.release();
+      await active.setVolume(1.0);
+      await active.play(_sourceForUrl(url));
+      await active.setVolume(1.0);
+      _activeDuration = null;
+      await _attachActivePlayerListeners();
+      playing = true;
       onNotify();
     } catch (_) {
       playing = false;
@@ -271,7 +377,10 @@ class GlobalMusicPlayer {
     if (queue.isEmpty) {
       currentIndex = 0;
       activeUrl = null;
-      await _player?.stop();
+      _playbackGeneration += 1;
+      _crossfadeInProgress = false;
+      await _activePlayer?.stop();
+      await _standbyPlayer?.stop();
       playing = false;
       onNotify();
       return;
@@ -285,12 +394,18 @@ class GlobalMusicPlayer {
   }
 
   Future<void> pause() async {
-    await _player?.pause();
+    _playbackGeneration += 1;
+    _crossfadeInProgress = false;
+    await _activePlayer?.pause();
+    await _standbyPlayer?.pause();
+    playing = false;
+    onNotify();
   }
 
   Future<void> resume() async {
-    if (_player != null && activeUrl != null) {
-      await _player!.resume();
+    final active = _activePlayer;
+    if (active != null && activeUrl != null) {
+      await active.resume();
     }
   }
 
@@ -312,11 +427,14 @@ class GlobalMusicPlayer {
   Future<void> skipPrevious() => playItemAt(currentIndex - 1);
 
   Future<void> stopAndClear() async {
+    _playbackGeneration += 1;
+    _crossfadeInProgress = false;
     queue = [];
     currentIndex = 0;
     activeUrl = null;
     playing = false;
-    await _player?.stop();
+    await _activePlayer?.stop();
+    await _standbyPlayer?.stop();
     onNotify();
   }
 
@@ -324,10 +442,14 @@ class GlobalMusicPlayer {
     await _stateSub?.cancel();
     await _durationSub?.cancel();
     await _positionSub?.cancel();
+    await _completeSub?.cancel();
     _stateSub = null;
     _durationSub = null;
     _positionSub = null;
-    await _player?.dispose();
-    _player = null;
+    _completeSub = null;
+    await _activePlayer?.dispose();
+    await _standbyPlayer?.dispose();
+    _activePlayer = null;
+    _standbyPlayer = null;
   }
 }
