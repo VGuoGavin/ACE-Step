@@ -9,7 +9,7 @@
     case 'running':
       return (scenario: 'running', mood: 'energized');
     case 'workout':
-      return (scenario: 'working', mood: 'driven');
+      return (scenario: 'workout', mood: 'driven');
     case 'work':
     case 'working':
       return (scenario: 'working', mood: 'focused');

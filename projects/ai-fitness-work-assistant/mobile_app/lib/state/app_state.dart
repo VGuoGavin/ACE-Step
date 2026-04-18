@@ -89,6 +89,7 @@ class AppState extends ChangeNotifier {
   String musicRequestStatus = 'Ready to request music';
   String? lastMusicStreamUrl;
   String? currentPoolName;
+  String? _activeMusicContextKey;
   String? profileImagePath;
 
   GlobalMusicPlayer get globalMusic {
@@ -160,6 +161,7 @@ class AppState extends ChangeNotifier {
     musicRequestInProgress = false;
     refillInProgress = false;
     lastMatchedPoolCount = null;
+    _activeMusicContextKey = null;
     profileImagePath = null;
     notifyListeners();
   }
@@ -343,6 +345,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  static String musicContextKey({required String mode, required String mood}) {
+    return '${mode.trim().toLowerCase()}|${mood.trim().toLowerCase()}';
+  }
+
+  static bool shouldResetHistoryForMusicContext({
+    required String? previousContextKey,
+    required String nextContextKey,
+  }) {
+    if (previousContextKey == null || previousContextKey.isEmpty) return false;
+    return previousContextKey != nextContextKey;
+  }
+
   Future<void> requestMusic({
     required String prompt,
     String mode = 'working',
@@ -353,11 +367,26 @@ class AppState extends ChangeNotifier {
   }) async {
     final current = session;
     if (current == null) return;
+    final nextContextKey = musicContextKey(mode: mode, mood: mood);
+    final shouldResetContext = shouldResetHistoryForMusicContext(
+      previousContextKey: _activeMusicContextKey,
+      nextContextKey: nextContextKey,
+    );
+
     if (musicRequestInProgress) {
       musicRequestStatus = 'A music request is already in progress';
       notifyListeners();
       return;
     }
+
+    if (shouldResetContext) {
+      musicHistory = const [];
+      lastMusicStreamUrl = null;
+      currentPoolName = null;
+      unawaited(globalMusic.stopAndClear());
+    }
+    _activeMusicContextKey = nextContextKey;
+
     musicRequestInProgress = true;
     refillInProgress = false;
     lastMatchedPoolCount = null;

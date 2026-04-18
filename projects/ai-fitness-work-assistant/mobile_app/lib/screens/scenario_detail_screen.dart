@@ -67,9 +67,7 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
       case 'work':
         return 'working';
       case 'workout':
-        // Backend currently supports running/reading/working only.
-        // Treat workout as a running-type activity for now.
-        return 'running';
+        return 'workout';
       default:
         return 'working';
     }
