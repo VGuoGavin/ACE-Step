@@ -22,8 +22,13 @@ class AceStepMusicProvider(MusicProvider):
         self.prompt_template = settings.acestep_prompt_template
         self.poll_interval = max(0.5, settings.acestep_poll_interval)
         self.max_attempts = max(1, settings.acestep_poll_attempts)
+        self.request_timeout = max(30.0, settings.acestep_http_timeout)
+        self.http_retry_attempts = max(1, settings.acestep_http_retry_attempts)
+        self.http_retry_backoff_seconds = max(
+            0.1, settings.acestep_http_retry_backoff_seconds
+        )
         self.batch_size = max(1, settings.acestep_batch_size)
-        self.session = httpx.Client(timeout=120)
+        self.session = httpx.Client(timeout=self.request_timeout)
         self.default_headers = {"Content-Type": "application/json"}
         if self.api_key:
             self.default_headers["Authorization"] = f"Bearer {self.api_key}"
@@ -102,6 +107,9 @@ class AceStepMusicProvider(MusicProvider):
             try:
                 response = self._post("/query_result", {"task_id_list": [task_id]})
             except RuntimeError as error:
+                if self._is_transient_error(error):
+                    time.sleep(self.poll_interval)
+                    continue
                 return MusicGenerationResult(status="failed", error_message=str(error))
 
             if not isinstance(response, list):
@@ -163,19 +171,66 @@ class AceStepMusicProvider(MusicProvider):
 
     def _post(self, path: str, payload: dict) -> Any:
         url = f"{self.base_url}{path}"
-        try:
-            response = self.session.post(url, headers=self.default_headers, json=payload, timeout=120)
-        except httpx.HTTPError as error:
-            raise RuntimeError(f"ACE-Step request failed: {error}") from error
+        last_error: Exception | None = None
+        for attempt in range(1, self.http_retry_attempts + 1):
+            try:
+                response = self.session.post(
+                    url,
+                    headers=self.default_headers,
+                    json=payload,
+                    timeout=self.request_timeout,
+                )
+            except httpx.HTTPError as error:
+                last_error = error
+                if self._should_retry_http_error(error) and attempt < self.http_retry_attempts:
+                    time.sleep(self.http_retry_backoff_seconds * attempt)
+                    continue
+                raise RuntimeError(f"ACE-Step request failed: {error}") from error
 
-        if response.status_code != 200:
-            raise RuntimeError(
-                f"ACE-Step API error {response.status_code}: {response.text}"
-            )
-        body = response.json()
-        if body.get("code") != 200:
-            raise RuntimeError(body.get("error") or "ACE-Step responded with a failure code")
-        data = body.get("data")
-        if data is None:
-            raise RuntimeError("ACE-Step returned no data")
-        return data
+            if response.status_code >= 500 and attempt < self.http_retry_attempts:
+                time.sleep(self.http_retry_backoff_seconds * attempt)
+                continue
+
+            if response.status_code != 200:
+                raise RuntimeError(
+                    f"ACE-Step API error {response.status_code}: {response.text}"
+                )
+            body = response.json()
+            if body.get("code") != 200:
+                raise RuntimeError(body.get("error") or "ACE-Step responded with a failure code")
+            data = body.get("data")
+            if data is None:
+                raise RuntimeError("ACE-Step returned no data")
+            return data
+
+        if last_error is not None:
+            raise RuntimeError(f"ACE-Step request failed: {last_error}") from last_error
+        raise RuntimeError("ACE-Step request failed without a response")
+
+    @staticmethod
+    def _should_retry_http_error(error: httpx.HTTPError) -> bool:
+        return isinstance(
+            error,
+            (
+                httpx.TimeoutException,
+                httpx.NetworkError,
+                httpx.RemoteProtocolError,
+            ),
+        )
+
+    @staticmethod
+    def _is_transient_error(error: RuntimeError) -> bool:
+        message = str(error).lower()
+        transient_signals = (
+            "timed out",
+            "timeout",
+            "connection refused",
+            "connecterror",
+            "network",
+            "tempor",
+            "remoteprotocolerror",
+            "502",
+            "503",
+            "504",
+        )
+        return any(signal in message for signal in transient_signals)

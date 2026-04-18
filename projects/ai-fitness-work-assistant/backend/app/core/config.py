@@ -43,6 +43,11 @@ class Settings(BaseModel):
     acestep_prompt_template: str = os.getenv("ACESTEP_PROMPT_TEMPLATE", _DEFAULT_ACESTEP_PROMPT_TEMPLATE)
     acestep_poll_interval: float = float(os.getenv("ACESTEP_POLL_INTERVAL", "5.0"))
     acestep_poll_attempts: int = int(os.getenv("ACESTEP_POLL_ATTEMPTS", "120"))
+    acestep_http_timeout: float = float(os.getenv("ACESTEP_HTTP_TIMEOUT", "300"))
+    acestep_http_retry_attempts: int = int(os.getenv("ACESTEP_HTTP_RETRY_ATTEMPTS", "3"))
+    acestep_http_retry_backoff_seconds: float = float(
+        os.getenv("ACESTEP_HTTP_RETRY_BACKOFF_SECONDS", "2.0")
+    )
     acestep_batch_size: int = int(os.getenv("ACESTEP_BATCH_SIZE", "1"))
     acestep_stream_host_override: str | None = os.getenv("ACESTEP_STREAM_HOST_OVERRIDE")
 

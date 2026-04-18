@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
@@ -85,10 +86,10 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
   Future<void> _requestMusic() async {
     await widget.state.requestMusic(
       prompt: _effectivePrompt,
-      mode: widget.scenario.title.toLowerCase(),
+      mode: _activityType,
       mood: widget.scenario.mood,
       bpm: _bpm.round(),
-      durationSeconds: _duration.round(),
+      durationSeconds: min(_duration.round(), widget.scenario.duration),
       instrumental: _instrumental,
     );
   }
@@ -101,7 +102,8 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
   }
 
   Future<void> _onStartPressed() async {
-    final anotherSessionActive = widget.state.hasActiveSession &&
+    final anotherSessionActive =
+        widget.state.hasActiveSession &&
         (widget.state.activeSessionScenario ?? '') != widget.scenario.title;
     if (anotherSessionActive) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -115,9 +117,9 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
     }
 
     widget.state.markMusicPrepared(widget.scenario.title);
-    _prepareMusic();
 
     if (!_isRunningScenario) {
+      _prepareMusic();
       // Non-running scenarios keep in-page flow.
       return;
     }
@@ -126,6 +128,7 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
       _activityType,
       scenarioTitle: widget.scenario.title,
     );
+    _prepareMusic();
     await _openRunningSession();
   }
 
@@ -227,7 +230,15 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
           if (widget.state.musicRequestInProgress)
             const LoadingStateView(label: 'Music generation in progress'),
           if (!widget.state.musicRequestInProgress &&
-              widget.state.musicRequestStatus.toLowerCase().startsWith('error'))
+              (widget.state.musicRequestStatus.toLowerCase().contains(
+                    'error',
+                  ) ||
+                  widget.state.musicRequestStatus.toLowerCase().contains(
+                    'failed',
+                  ) ||
+                  widget.state.musicRequestStatus.toLowerCase().contains(
+                    'cancelled',
+                  )))
             ErrorStateView(
               subtitle: widget.state.musicRequestStatus,
               onRetry: _prepareMusic,
@@ -470,7 +481,8 @@ class _ScenarioDetailScreenState extends State<ScenarioDetailScreen> {
 
   Widget _buildActionBar() {
     final activityLive = widget.state.currentActivityId != null;
-    final runningSessionLinkVisible = _isRunningScenario && _isCurrentScenarioActive;
+    final runningSessionLinkVisible =
+        _isRunningScenario && _isCurrentScenarioActive;
 
     if (runningSessionLinkVisible) {
       return Row(

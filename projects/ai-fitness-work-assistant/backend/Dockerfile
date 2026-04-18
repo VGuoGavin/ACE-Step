@@ -8,6 +8,8 @@ WORKDIR /app
 # System deps (small but practical for common python packages)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    wget \
+    git \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
 

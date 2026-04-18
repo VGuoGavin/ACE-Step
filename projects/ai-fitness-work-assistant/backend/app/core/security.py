@@ -1,7 +1,7 @@
 import hashlib
 import hmac
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -41,7 +41,7 @@ def needs_rehash(hashed_password: str) -> bool:
 
 
 def create_access_token(subject: str, expires_minutes: int = 60 * 24) -> str:
-    expire = datetime.now(UTC) + timedelta(minutes=expires_minutes)
+    expire = datetime.now(timezone.utc) + timedelta(minutes=expires_minutes)
     payload = {"sub": subject, "exp": expire}
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 

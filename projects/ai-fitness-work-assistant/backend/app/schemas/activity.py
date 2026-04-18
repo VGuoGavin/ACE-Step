@@ -21,6 +21,7 @@ class ActivityStopRequest(BaseModel):
 
 class MusicGenerateRequest(BaseModel):
     user_id: str
+    activity_id: str | None = None
     mode: ActivityType
     mood: str = "focused"
     instrumental: bool = True

@@ -80,6 +80,37 @@ flutter run -d macos
 
 ---
 
+## Offline evaluation workflow
+
+The backend includes `backend/scripts/test_acestep_music.py`, a layered evaluation helper for ACE-Step outputs. It:
+
+1. Submits prompts/lyrics to ACE-Step (`/release_task`).
+2. Polls `/query_result` until completion.
+3. Downloads the generated MP3 and runs three filter layers:
+   - **Librosa rules** (duration, silence, clipping, RMS, repetition, tempo).
+   - **CLAP similarity** vs. your prompt/lyrics/caption.
+   - **PANNs content flags** for speech/alarms/vehicle noise.
+4. Retries with shorter prompts when `--auto-simplify` is enabled.
+5. Persists structured reports to `backend/evaluation_reports.jsonl` for later analysis.
+
+Run it via:
+
+```bash
+cd backend
+source .venv10/bin/activate
+./scripts/run_evaluation.sh \
+  --prompt-file prompts/sample_prompt.txt \
+  --lyrics-file lyrics/sample_lyrics.txt \
+  --global-caption "Club anthem with a cinematic bass lead" \
+  --duration 60 \
+  --thinking \
+  --auto-simplify
+```
+
+Set `HF_TOKEN` before running so CLAP downloads use authenticated Hugging Face requests. Each run prints the JSON report plus classification reasons, and you can review the log via `tail -n 3 evaluation_reports.jsonl` or load it into pandas for ranking.
+
+---
+
 ## Security notes
 
 - Keep secrets in `.env` only
@@ -92,3 +123,4 @@ flutter run -d macos
 
 - `2026-03-29`: Floating player now pulls ranked pool playlists (backend returns `pool_entries`, player displays multiple tracks) so Next/Prev cycles through cached songs instead of replaying a single track.
 - `2026-03-30`: Floating player switched to the shared `GlobalMusicPlayer`, so playback survives closing the music page, controls stay in sync across screens, and tapping Play with no history loads a default pool playlist. AppState now mirrors `musicHistory` to the global queue and exposes a helper to prime the default mix.
+- `2026-04-12`: Added evaluation flow (Librosa + CLAP + PANNs) and helper scripts so ACE-Step outputs are vetted before entering the music pool.

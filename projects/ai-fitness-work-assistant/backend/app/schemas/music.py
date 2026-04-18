@@ -19,5 +19,7 @@ class MusicGenerateResponse(BaseModel):
     provider: str
     status: str
     from_pool: bool = False
+    reused_task: bool = False
+    activity_id: str | None = None
     pool_entry: MusicPoolEntrySchema | None = None
     pool_entries: list[MusicPoolEntrySchema] | None = None

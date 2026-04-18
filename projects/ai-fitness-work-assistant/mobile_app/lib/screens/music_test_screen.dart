@@ -10,7 +10,9 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/history_item.dart';
+import '../services/api_client.dart';
 import '../state/app_state.dart';
+import '../state/global_music_player.dart';
 
 class MusicTestScreen extends StatefulWidget {
   final AppState state;
@@ -89,6 +91,11 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
 
   Future<String> _downloadTempStream(String url) async {
     final resolvedUrl = _resolveStreamUrl(url);
+    final localPath = _extractLocalAudioPath(resolvedUrl);
+    if (localPath != null && File(localPath).existsSync()) {
+      return localPath;
+    }
+
     final response = await http.get(Uri.parse(resolvedUrl));
     if (response.statusCode >= 400) {
       throw HttpException('HTTP ${response.statusCode}');
@@ -100,8 +107,45 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
     return filePath;
   }
 
+  bool _isGeneratedMusicPath(String localPath) {
+    return localPath.contains('/generated_music/');
+  }
+
+  bool _isAceStepCachePath(String localPath) {
+    return localPath.contains('/.cache/acestep/tmp/api_audio/');
+  }
+
   String _resolveStreamUrl(String url) {
-    return url.replaceFirst('host.docker.internal', '127.0.0.1');
+    final normalized = GlobalMusicPlayer.rewriteDockerHost(url);
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || !uri.hasScheme) return normalized;
+    final localPath = _extractLocalAudioPath(normalized);
+    if (localPath == null) return normalized;
+    final shouldProxy =
+        _isGeneratedMusicPath(localPath) || _isAceStepCachePath(localPath);
+    if (!shouldProxy) return normalized;
+    final apiUri = Uri.tryParse(ApiClient.baseUrl);
+    if (apiUri == null || !apiUri.hasScheme || apiUri.host.isEmpty) {
+      return normalized;
+    }
+    return uri
+        .replace(
+          scheme: apiUri.scheme,
+          host: apiUri.host,
+          port: apiUri.hasPort ? apiUri.port : null,
+          path: '/music/local-audio',
+          queryParameters: {'path': localPath},
+        )
+        .toString();
+  }
+
+  String? _extractLocalAudioPath(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    if (!uri.path.endsWith('/v1/audio')) return null;
+    final localPath = uri.queryParameters['path'];
+    if (localPath == null || !localPath.startsWith('/')) return null;
+    return localPath;
   }
 
   void _selStreamOnSelection() {
@@ -296,6 +340,49 @@ class _MusicTestScreenState extends State<MusicTestScreen> {
                 'Status: ${state.musicRequestStatus}',
                 style: const TextStyle(color: Colors.white70),
               ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white10,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Matched: ${(state.lastMatchedPoolCount ?? 0)}/${AppState.playlistTargetSize}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: state.refillInProgress
+                        ? Colors.orange.withValues(alpha: 0.18)
+                        : Colors.green.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    state.refillInProgress
+                        ? 'Refill: in progress'
+                        : 'Refill: idle',
+                    style: TextStyle(
+                      color: state.refillInProgress
+                          ? Colors.orangeAccent
+                          : Colors.greenAccent,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
             ),
             if (state.currentPoolName != null) ...[
               const SizedBox(height: 4),

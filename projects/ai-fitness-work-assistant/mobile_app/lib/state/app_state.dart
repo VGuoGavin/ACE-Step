@@ -79,9 +79,13 @@ class AppState extends ChangeNotifier {
   RunningSessionData? runningSession;
   final Map<String, ScenarioSessionState> scenarioSessions = {};
   String status = 'Ready';
+  static const int playlistTargetSize = 20;
+
   List<ActivityHistoryItem> activityHistory = const [];
   List<MusicTaskHistoryItem> musicHistory = const [];
   bool musicRequestInProgress = false;
+  bool refillInProgress = false;
+  int? lastMatchedPoolCount;
   String musicRequestStatus = 'Ready to request music';
   String? lastMusicStreamUrl;
   String? currentPoolName;
@@ -153,6 +157,9 @@ class AppState extends ChangeNotifier {
     status = 'Signed out';
     activityHistory = const [];
     musicHistory = const [];
+    musicRequestInProgress = false;
+    refillInProgress = false;
+    lastMatchedPoolCount = null;
     profileImagePath = null;
     notifyListeners();
   }
@@ -327,11 +334,12 @@ class AppState extends ChangeNotifier {
   Future<void> queueMusic() async {
     final current = session;
     if (current == null) return;
-    final taskId = await _api.generateMusic(
+    final result = await _api.generateMusic(
       current.accessToken,
       current.userId,
+      activityId: currentActivityId,
     );
-    status = 'Music queued: $taskId';
+    status = 'Music queued: ${result.taskId}';
     notifyListeners();
   }
 
@@ -351,6 +359,8 @@ class AppState extends ChangeNotifier {
       return;
     }
     musicRequestInProgress = true;
+    refillInProgress = false;
+    lastMatchedPoolCount = null;
     musicRequestStatus = 'Submitting request...';
     lastMusicStreamUrl = null;
     notifyListeners();
@@ -365,105 +375,191 @@ class AppState extends ChangeNotifier {
         bpm: bpm,
         durationSeconds: durationSeconds,
         description: prompt,
+        activityId: currentActivityId,
       );
 
-      if (result.fromPool) {
-        final fallbackEntries = result.poolEntries.isNotEmpty
-            ? result.poolEntries
-            : (result.poolStreamUrl != null
-                  ? [
-                      MusicPoolEntryResult(
-                        streamUrl: result.poolStreamUrl!,
-                        prompt: result.prompt,
-                        name: result.poolName,
-                        scenario: mode,
-                        mood: mood,
-                        bpm: bpm,
-                        durationSeconds: durationSeconds,
-                      ),
-                    ]
-                  : []);
-        if (fallbackEntries.isNotEmpty) {
-          final now = DateTime.now();
-          final historyEntries = fallbackEntries.map((entry) {
-            final label = (entry.name != null && entry.name!.isNotEmpty)
-                ? '${entry.name} · ${entry.prompt}'
-                : entry.prompt;
-            return MusicTaskHistoryItem(
-              id: '${result.taskId}-${entry.streamUrl.hashCode}',
-              provider: result.provider,
-              prompt: label,
-              status: 'pooled',
-              streamUrl: entry.streamUrl,
-              errorMessage: null,
-              createdAt: now,
-              completedAt: now,
-            );
-          }).toList();
+      final fallbackEntries = result.fromPool
+          ? (result.poolEntries.isNotEmpty
+                ? result.poolEntries
+                : (result.poolStreamUrl != null
+                      ? [
+                          MusicPoolEntryResult(
+                            streamUrl: result.poolStreamUrl!,
+                            prompt: result.prompt,
+                            name: result.poolName,
+                            scenario: mode,
+                            mood: mood,
+                            bpm: bpm,
+                            durationSeconds: durationSeconds,
+                          ),
+                        ]
+                      : []))
+          : const <MusicPoolEntryResult>[];
 
-          final merged = _mergeMusicHistoryByStreamOrId(
-            primary: historyEntries,
-            secondary: musicHistory,
-          );
-
-          final currentEntry = fallbackEntries.first;
-          lastMusicStreamUrl = currentEntry.streamUrl;
-          currentPoolName = currentEntry.name ?? result.poolName;
-          musicRequestStatus =
-              'Playing cached mix: ${currentPoolName ?? 'pool track'}';
-          musicRequestInProgress = false;
-          musicHistory = merged;
-          unawaited(_syncGlobalQueueFromHistory(preservePlayback: false));
-          notifyListeners();
-          return;
-        }
+      if (result.poolEntries.isNotEmpty) {
+        lastMatchedPoolCount = result.poolEntries.length;
       }
 
+      if (fallbackEntries.isNotEmpty) {
+        final now = DateTime.now();
+        final historyEntries = fallbackEntries.map((entry) {
+          final label = (entry.name != null && entry.name!.isNotEmpty)
+              ? '${entry.name} · ${entry.prompt}'
+              : entry.prompt;
+          return MusicTaskHistoryItem(
+            id: '${result.taskId}-${entry.streamUrl.hashCode}',
+            provider: 'pool',
+            prompt: label,
+            status: 'pooled',
+            streamUrl: entry.streamUrl,
+            errorMessage: null,
+            createdAt: now,
+            completedAt: now,
+          );
+        }).toList();
+
+        musicHistory = _mergeMusicHistoryByStreamOrId(
+          primary: historyEntries,
+          secondary: musicHistory,
+        );
+
+        final currentEntry = fallbackEntries.first;
+        lastMusicStreamUrl = currentEntry.streamUrl;
+        currentPoolName = currentEntry.name ?? result.poolName;
+        if (result.status == 'completed') {
+          refillInProgress = false;
+          musicRequestStatus =
+              'Playing cached mix: ${currentPoolName ?? 'pool track'}';
+        } else {
+          refillInProgress = true;
+          final reuseLabel = result.reusedTask ? ' (reused task)' : '';
+          musicRequestStatus =
+              'Playing cached mix, refilling playlist$reuseLabel...';
+        }
+        unawaited(_syncGlobalQueueFromHistory(preservePlayback: false));
+        notifyListeners();
+      }
+
+      if (result.status == 'completed') {
+        refillInProgress = false;
+        await refreshHistory(mergeMusicHistory: true);
+        return;
+      }
+
+      refillInProgress = true;
       final taskId = result.taskId;
-      musicRequestStatus = 'Queued task $taskId';
+      final reuseLabel = result.reusedTask ? ' (reused)' : '';
+      musicRequestStatus = 'Queued refill task $taskId$reuseLabel';
       notifyListeners();
 
-      final deadline = DateTime.now().add(const Duration(minutes: 6));
+      final deadline = DateTime.now().add(const Duration(minutes: 12));
       while (DateTime.now().isBefore(deadline)) {
         await Future.delayed(const Duration(seconds: 3));
-        final task = await _api.musicTaskStatus(current.accessToken, taskId);
+        final statusResult = await _api.musicTaskStatus(
+          current.accessToken,
+          taskId,
+        );
+        final task = statusResult.task;
         musicRequestStatus = 'Status: ${task.status}';
-        musicHistory = _upsertMusicTaskAtFront(task, musicHistory);
-        unawaited(_syncGlobalQueueFromHistory(preservePlayback: false));
+        refillInProgress =
+            task.status == 'queued' || task.status == 'processing';
+
+        final playlistHistory = _playlistEntriesToHistory(
+          taskId: task.id,
+          playlistEntries: statusResult.playlistEntries,
+          fallbackPrompt: task.prompt,
+        );
+        musicHistory = _mergeMusicHistoryByStreamOrId(
+          primary: [task, ...playlistHistory],
+          secondary: musicHistory,
+        );
+
+        if (playlistHistory.isNotEmpty) {
+          final newest = playlistHistory.firstWhere(
+            (entry) => entry.streamUrl != null && entry.streamUrl!.isNotEmpty,
+            orElse: () => playlistHistory.first,
+          );
+          if (newest.streamUrl != null && newest.streamUrl!.isNotEmpty) {
+            lastMusicStreamUrl = newest.streamUrl;
+          }
+        }
+
+        unawaited(_syncGlobalQueueFromHistory(preservePlayback: true));
         notifyListeners();
 
         if (task.status == 'completed') {
-          lastMusicStreamUrl = task.streamUrl;
+          refillInProgress = false;
+          lastMusicStreamUrl = task.streamUrl ?? lastMusicStreamUrl;
           musicRequestStatus = 'Completed';
-          await refreshHistory();
+          await refreshHistory(mergeMusicHistory: true);
           return;
         }
         if (task.status == 'failed') {
-          musicRequestStatus = 'Failed: ${task.errorMessage ?? 'unknown'}';
-          await refreshHistory();
+          refillInProgress = false;
+          final hasFallbackPlayback =
+              playlistHistory.any(
+                (entry) =>
+                    entry.streamUrl != null && entry.streamUrl!.isNotEmpty,
+              ) ||
+              musicHistory.any(
+                (entry) =>
+                    entry.streamUrl != null && entry.streamUrl!.isNotEmpty,
+              );
+          final failureReason = task.errorMessage ?? 'unknown';
+          musicRequestStatus = hasFallbackPlayback
+              ? 'Refill failed, staying on cached pool mix: $failureReason'
+              : 'Error: refill failed: $failureReason';
+          await refreshHistory(mergeMusicHistory: true);
+          return;
+        }
+        if (task.status == 'cancelled') {
+          refillInProgress = false;
+          musicRequestStatus =
+              'Cancelled: ${task.errorMessage ?? 'activity ended'}';
+          await refreshHistory(mergeMusicHistory: true);
           return;
         }
       }
 
-      musicRequestStatus = 'Timed out waiting for ACE-Step';
+      musicRequestStatus =
+          'Refill still running in background. Pull to refresh for latest tracks.';
+      await refreshHistory(mergeMusicHistory: true);
     } catch (error) {
-      musicRequestStatus = 'Error: ${error.toString()}';
+      final hasFallbackPlayback =
+          (lastMusicStreamUrl != null && lastMusicStreamUrl!.isNotEmpty) ||
+          musicHistory.any(
+            (entry) => entry.streamUrl != null && entry.streamUrl!.isNotEmpty,
+          );
+      musicRequestStatus = hasFallbackPlayback
+          ? 'Refill request error, staying on cached pool mix: ${error.toString()}'
+          : 'Error: ${error.toString()}';
     } finally {
       musicRequestInProgress = false;
       notifyListeners();
     }
   }
 
-  Future<void> refreshHistory() async {
+  Future<void> refreshHistory({bool mergeMusicHistory = false}) async {
     final current = session;
     if (current == null) return;
     activityHistory = await _api.activitiesHistory(current.accessToken);
-    musicHistory = await _api.musicHistory(current.accessToken);
+    final fetchedMusicHistory = await _api.musicHistory(current.accessToken);
+    musicHistory = mergeMusicHistory
+        ? _mergeMusicHistoryByStreamOrId(
+            primary: musicHistory,
+            secondary: fetchedMusicHistory,
+          )
+        : fetchedMusicHistory;
+    refillInProgress = musicHistory.any(
+      (item) => item.status == 'queued' || item.status == 'processing',
+    );
     unawaited(_syncGlobalQueueFromHistory());
     notifyListeners();
   }
 
-  Future<void> _syncGlobalQueueFromHistory({bool preservePlayback = true}) async {
+  Future<void> _syncGlobalQueueFromHistory({
+    bool preservePlayback = true,
+  }) async {
     final queue = musicHistory
         .where((item) => item.streamUrl != null && item.streamUrl!.isNotEmpty)
         .toList();
@@ -483,7 +579,11 @@ class AppState extends ChangeNotifier {
           })
         : -1;
     final startIndex = target >= 0 ? target : 0;
-    await globalMusic.setQueue(queue, startIndex: startIndex, preservePlayback: preservePlayback);
+    await globalMusic.setQueue(
+      queue,
+      startIndex: startIndex,
+      preservePlayback: preservePlayback,
+    );
   }
 
   Future<void> playDefaultPoolMusic({
@@ -537,11 +637,29 @@ class AppState extends ChangeNotifier {
     return merged;
   }
 
-  List<MusicTaskHistoryItem> _upsertMusicTaskAtFront(
-    MusicTaskHistoryItem item,
-    List<MusicTaskHistoryItem> list,
-  ) {
-    return [item, ...list.where((existing) => existing.id != item.id)];
+  List<MusicTaskHistoryItem> _playlistEntriesToHistory({
+    required String taskId,
+    required List<MusicPoolEntryResult> playlistEntries,
+    required String fallbackPrompt,
+  }) {
+    final now = DateTime.now();
+    return playlistEntries.asMap().entries.map((entry) {
+      final index = entry.key;
+      final value = entry.value;
+      final label = (value.name != null && value.name!.isNotEmpty)
+          ? '${value.name} · ${value.prompt}'
+          : (value.prompt.isNotEmpty ? value.prompt : fallbackPrompt);
+      return MusicTaskHistoryItem(
+        id: '$taskId-playlist-$index-${value.streamUrl.hashCode}',
+        status: 'pooled',
+        provider: 'pool',
+        prompt: label,
+        streamUrl: value.streamUrl,
+        errorMessage: null,
+        createdAt: now,
+        completedAt: now,
+      );
+    }).toList();
   }
 
   /// Browse server music pool. Merges broader queries when strict filters return

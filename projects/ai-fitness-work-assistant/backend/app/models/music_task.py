@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -16,6 +16,10 @@ class MusicTask(Base):
     provider: Mapped[str] = mapped_column(String(32), default="mock")
     stream_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    request_fingerprint: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
+    activity_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("activities.id"), nullable=True, index=True)
+    is_cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    pool_entries_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 

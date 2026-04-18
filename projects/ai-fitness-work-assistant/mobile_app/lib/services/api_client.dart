@@ -66,7 +66,10 @@ class MusicGenerateResult {
   final String taskId;
   final String prompt;
   final String provider;
+  final String status;
   final bool fromPool;
+  final bool reusedTask;
+  final String? activityId;
   final String? poolStreamUrl;
   final String? poolName;
   final List<MusicPoolEntryResult> poolEntries;
@@ -75,7 +78,10 @@ class MusicGenerateResult {
     required this.taskId,
     required this.prompt,
     required this.provider,
+    required this.status,
     required this.fromPool,
+    required this.reusedTask,
+    this.activityId,
     this.poolStreamUrl,
     this.poolName,
     List<MusicPoolEntryResult>? poolEntries,
@@ -92,12 +98,22 @@ class MusicGenerateResult {
       taskId: json['task_id'] as String,
       prompt: json['prompt'] as String,
       provider: json['provider'] as String,
-      fromPool: json['from_pool'] as bool,
+      status: (json['status'] as String?) ?? 'queued',
+      fromPool: (json['from_pool'] as bool?) ?? false,
+      reusedTask: (json['reused_task'] as bool?) ?? false,
+      activityId: json['activity_id'] as String?,
       poolStreamUrl: pool?['stream_url'] as String?,
       poolName: pool?['name'] as String?,
       poolEntries: entries,
     );
   }
+}
+
+class MusicTaskStatusResult {
+  final MusicTaskHistoryItem task;
+  final List<MusicPoolEntryResult> playlistEntries;
+
+  const MusicTaskStatusResult({required this.task, required this.playlistEntries});
 }
 
 class ApiClient {
@@ -244,6 +260,7 @@ class ApiClient {
     int bpm = 120,
     int durationSeconds = 120,
     String? description,
+    String? activityId,
   }) async {
     final payload = {
       'user_id': userId,
@@ -255,6 +272,9 @@ class ApiClient {
     };
     if (description != null && description.trim().isNotEmpty) {
       payload['description'] = description.trim();
+    }
+    if (activityId != null && activityId.trim().isNotEmpty) {
+      payload['activity_id'] = activityId.trim();
     }
 
     final url = _uri('/music/generate');
@@ -339,7 +359,7 @@ class ApiClient {
         .toList();
   }
 
-  Future<MusicTaskHistoryItem> musicTaskStatus(
+  Future<MusicTaskStatusResult> musicTaskStatus(
     String token,
     String taskId,
   ) async {
@@ -350,7 +370,7 @@ class ApiClient {
     );
     if (res.statusCode >= 400) _throwIfError(res, method: 'GET', url: url);
     final data = jsonDecode(res.body) as Map<String, dynamic>;
-    return MusicTaskHistoryItem.fromJson({
+    final task = MusicTaskHistoryItem.fromJson({
       'id': data['task_id'],
       'status': data['status'],
       'provider': data['provider'],
@@ -360,5 +380,10 @@ class ApiClient {
       'created_at': data['created_at'],
       'completed_at': data['completed_at'],
     });
+    final playlist = (data['playlist_entries'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(MusicPoolEntryResult.fromJson)
+        .toList();
+    return MusicTaskStatusResult(task: task, playlistEntries: playlist);
   }
 }

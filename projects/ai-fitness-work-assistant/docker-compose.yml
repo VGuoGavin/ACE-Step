@@ -35,6 +35,14 @@ services:
     container_name: afwa-api
     env_file:
       - .env
+    environment:
+      ACESTEP_AUDIO_CACHE_DIR: /app/acestep_api_audio
+      ACESTEP_API_URL: http://host.docker.internal:8001
+      ACESTEP_BURST_REFILL_MAX_TASKS: 1
+      ACESTEP_POLL_ATTEMPTS: 240
+      ACESTEP_HTTP_TIMEOUT: 300
+      ACESTEP_HTTP_RETRY_ATTEMPTS: 3
+      ACESTEP_HTTP_RETRY_BACKOFF_SECONDS: 2
     ports:
       - "8000:8000"
     depends_on:
@@ -46,6 +54,8 @@ services:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
       - ./backend/alembic.ini:/app/alembic.ini
+      - ./backend/generated_music:/app/generated_music
+      - ${HOME}/.openclaw/workspace/ace-step/.cache/acestep/tmp/api_audio:/app/acestep_api_audio:ro
     restart: unless-stopped
 
   worker:
@@ -54,6 +64,12 @@ services:
     container_name: afwa-worker
     env_file:
       - .env
+    environment:
+      ACESTEP_API_URL: http://host.docker.internal:8001
+      ACESTEP_POLL_ATTEMPTS: 240
+      ACESTEP_HTTP_TIMEOUT: 300
+      ACESTEP_HTTP_RETRY_ATTEMPTS: 3
+      ACESTEP_HTTP_RETRY_BACKOFF_SECONDS: 2
     command: ["celery", "-A", "app.services.music.celery_app", "worker", "--loglevel=info"]
     depends_on:
       postgres:
@@ -64,6 +80,7 @@ services:
       - ./backend/app:/app/app
       - ./backend/alembic:/app/alembic
       - ./backend/alembic.ini:/app/alembic.ini
+      - ./backend/generated_music:/app/generated_music
     restart: unless-stopped
 
 volumes:

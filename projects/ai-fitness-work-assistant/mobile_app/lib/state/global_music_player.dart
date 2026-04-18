@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 
 import '../models/history_item.dart';
+import '../services/api_client.dart';
 
 /// Single app-wide audio output so the floating bar and [PlayerScreen] stay in sync
 /// and music continues after popping the full-screen player.
@@ -11,9 +12,25 @@ class GlobalMusicPlayer {
 
   static GlobalMusicPlayer? _shared;
 
-  /// Rewrites stream URLs when the API points at Docker's host alias.
-  static String rewriteDockerHost(String url) =>
-      url.replaceFirst('host.docker.internal', '127.0.0.1');
+  /// Rewrites stream URLs so localhost/docker URLs returned by backend are
+  /// reachable from the current app runtime (simulator/device).
+  static String rewriteDockerHost(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) return url;
+    final apiUri = Uri.tryParse(ApiClient.baseUrl);
+    if (apiUri == null || !apiUri.hasScheme || apiUri.host.isEmpty) {
+      return url.replaceFirst('host.docker.internal', '127.0.0.1');
+    }
+    final localHosts = {'127.0.0.1', 'localhost', 'host.docker.internal'};
+    if (!localHosts.contains(uri.host)) return url;
+    return uri
+        .replace(
+          scheme: apiUri.scheme,
+          host: apiUri.host,
+          port: apiUri.hasPort ? apiUri.port : null,
+        )
+        .toString();
+  }
 
   /// Returns the app-wide player, creating it on first use. The first
   /// [onNotify] and [resolveStreamUrl] win; use the same [ChangeNotifier] for
@@ -95,7 +112,54 @@ class GlobalMusicPlayer {
     return uri.replace(queryParameters: qp).toString();
   }
 
-  Future<void> playItemAt(int index) async {
+  String? _extractLocalAudioPath(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return null;
+    if (!uri.path.endsWith('/v1/audio')) return null;
+    final localPath = uri.queryParameters['path'];
+    if (localPath == null || !localPath.startsWith('/')) return null;
+    return localPath;
+  }
+
+  bool _isGeneratedMusicPath(String localPath) {
+    return localPath.contains('/generated_music/');
+  }
+
+  bool _isAceStepCachePath(String localPath) {
+    return localPath.contains('/.cache/acestep/tmp/api_audio/');
+  }
+
+  bool _shouldUseLocalProxyPath(String localPath) {
+    return _isGeneratedMusicPath(localPath) || _isAceStepCachePath(localPath);
+  }
+
+  String _rewriteToLocalAudioProxy(String url) {
+    final normalized = rewriteDockerHost(url);
+    final uri = Uri.tryParse(normalized);
+    if (uri == null || !uri.hasScheme) return normalized;
+    final localPath = _extractLocalAudioPath(normalized);
+    if (localPath == null) return normalized;
+    if (!_shouldUseLocalProxyPath(localPath)) return normalized;
+    final apiUri = Uri.tryParse(ApiClient.baseUrl);
+    if (apiUri == null || !apiUri.hasScheme || apiUri.host.isEmpty) {
+      return normalized;
+    }
+    return uri
+        .replace(
+          scheme: apiUri.scheme,
+          host: apiUri.host,
+          port: apiUri.hasPort ? apiUri.port : null,
+          path: '/music/local-audio',
+          queryParameters: {'path': localPath},
+        )
+        .toString();
+  }
+
+  Source _sourceForUrl(String url) {
+    return UrlSource(_rewriteToLocalAudioProxy(url));
+  }
+
+  Future<void> playItemAt(int index, {int attempted = 0}) async {
     if (queue.isEmpty) return;
     final n = queue.length;
     final safe = (index % n + n) % n;
@@ -107,11 +171,14 @@ class GlobalMusicPlayer {
     try {
       await _player!.stop();
       await _player!.release();
-      await _player!.play(UrlSource(url));
+      await _player!.play(_sourceForUrl(url));
       onNotify();
     } catch (_) {
+      playing = false;
       onNotify();
-      rethrow;
+      final canTryNext = n > 1 && attempted < (n - 1);
+      if (!canTryNext) rethrow;
+      await playItemAt(safe + 1, attempted: attempted + 1);
     }
   }
 
@@ -127,9 +194,23 @@ class GlobalMusicPlayer {
         .where((e) => e.streamUrl != null && e.streamUrl!.isNotEmpty)
         .toList();
 
-    // If preserving playback and currently playing, just update queue without restarting
+    // If preserving playback and currently playing, just update queue without restarting.
+    // Keep currentIndex aligned to the active URL so auto-next doesn't replay the same track.
     if (preservePlayback && playing && queue.isNotEmpty && withUrl.isNotEmpty) {
+      final currentActive = activeUrl;
       queue = withUrl;
+      if (currentActive != null && currentActive.isNotEmpty) {
+        final alignedIndex = queue.indexWhere(
+          (item) => playbackUrlForItem(item) == currentActive,
+        );
+        if (alignedIndex >= 0) {
+          currentIndex = alignedIndex;
+        } else {
+          currentIndex = currentIndex.clamp(0, queue.length - 1);
+        }
+      } else {
+        currentIndex = currentIndex.clamp(0, queue.length - 1);
+      }
       onNotify();
       return;
     }
