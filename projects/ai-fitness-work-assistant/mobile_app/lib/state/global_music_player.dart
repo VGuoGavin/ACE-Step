@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
@@ -209,6 +210,16 @@ class GlobalMusicPlayer {
     return UrlSource(_rewriteToLocalAudioProxy(url));
   }
 
+  @visibleForTesting
+  static (double fromVolume, double toVolume) computeCrossfadeVolumes(
+    double progress,
+  ) {
+    final p = progress.clamp(0.0, 1.0);
+    final from = math.cos(p * math.pi / 2);
+    final to = math.sin(p * math.pi / 2);
+    return (from, to);
+  }
+
   Future<void> _startOverlapTransition() async {
     if (_crossfadeInProgress || queue.length < 2) return;
     final active = _activePlayer;
@@ -234,9 +245,10 @@ class GlobalMusicPlayer {
           .clamp(1, 200);
       for (var i = 1; i <= stepCount; i++) {
         if (generation != _playbackGeneration) return;
-        final ratio = i / stepCount;
-        await active.setVolume(1.0 - ratio);
-        await standby.setVolume(ratio);
+        final progress = i / stepCount;
+        final (fromVolume, toVolume) = computeCrossfadeVolumes(progress);
+        await active.setVolume(fromVolume);
+        await standby.setVolume(toVolume);
         await Future.delayed(_fadeStep);
       }
       if (generation != _playbackGeneration) return;

@@ -3,6 +3,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobile_app/state/global_music_player.dart';
 
 void main() {
+  group('GlobalMusicPlayer.computeCrossfadeVolumes', () {
+    test('uses equal-power curve at midpoint for natural transition', () {
+      final (from, to) = GlobalMusicPlayer.computeCrossfadeVolumes(0.5);
+
+      expect(from, closeTo(0.7071, 0.01));
+      expect(to, closeTo(0.7071, 0.01));
+    });
+
+    test('clamps progress and keeps volumes bounded', () {
+      final (fromLow, toLow) = GlobalMusicPlayer.computeCrossfadeVolumes(-1);
+      final (fromHigh, toHigh) = GlobalMusicPlayer.computeCrossfadeVolumes(2);
+
+      expect(fromLow, closeTo(1.0, 0.0001));
+      expect(toLow, closeTo(0.0, 0.0001));
+      expect(fromHigh, closeTo(0.0, 0.0001));
+      expect(toHigh, closeTo(1.0, 0.0001));
+    });
+  });
+
   group('GlobalMusicPlayer.shouldStartOverlapTransition', () {
     test('returns true when playback enters overlap window', () {
       final shouldStart = GlobalMusicPlayer.shouldStartOverlapTransition(
