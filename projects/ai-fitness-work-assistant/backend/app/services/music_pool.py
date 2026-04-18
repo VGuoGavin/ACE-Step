@@ -268,7 +268,9 @@ def find_best_entries(
 
     scored.sort(key=lambda item: item[0].distance, reverse=True)
 
-    # Intent-aware shortlist: when query has scenario/mood intent, prefer entries matching those tokens.
+    # Intent-aware shortlist: when query has scenario/mood intent, only return
+    # entries that match the requested intent. Do NOT backfill from unrelated
+    # scenarios/moods, otherwise reading playlists get polluted by energetic tracks.
     strict: list[MusicPoolEntry] = []
     for match, scenario_overlap, mood_overlap in scored:
         scenario_ok = True if not query_scenario_tokens else scenario_overlap > 0
@@ -278,16 +280,11 @@ def find_best_entries(
             if len(strict) >= limit:
                 return strict
 
-    # Backfill from general ranking to keep response length stable.
-    chosen_ids = {entry.id for entry in strict}
-    for match, _, _ in scored:
-        if match.entry.id in chosen_ids:
-            continue
-        strict.append(match.entry)
-        if len(strict) >= limit:
-            break
+    if query_scenario_tokens or query_mood_tokens:
+        return strict
 
-    return strict
+    # No intent provided -> generic ranking is acceptable.
+    return [match.entry for match, _, _ in scored[:limit]]
 
 
 def store_entry(
