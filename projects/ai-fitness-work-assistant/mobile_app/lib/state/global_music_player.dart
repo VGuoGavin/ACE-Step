@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/history_item.dart';
 import '../services/api_client.dart';
@@ -184,6 +185,51 @@ class GlobalMusicPlayer {
 
   /// Replaces the queue and optionally starts playback at [startIndex].
   /// If [preservePlayback] is true and the queue is already playing, maintains current playback.
+  @visibleForTesting
+  static List<T> reorderForSeamlessRefill<T>({
+    required List<T> existingQueue,
+    required List<T> incomingQueue,
+    required String? currentActiveKey,
+    required String Function(T item) keyOf,
+  }) {
+    if (currentActiveKey == null ||
+        currentActiveKey.isEmpty ||
+        existingQueue.isEmpty ||
+        incomingQueue.isEmpty) {
+      return incomingQueue;
+    }
+
+    final existingKeys = existingQueue.map(keyOf).toSet();
+    final stableItems = <T>[];
+    final newcomers = <T>[];
+
+    for (final item in incomingQueue) {
+      final key = keyOf(item);
+      if (existingKeys.contains(key)) {
+        stableItems.add(item);
+      } else {
+        newcomers.add(item);
+      }
+    }
+
+    if (newcomers.isEmpty) {
+      return incomingQueue;
+    }
+
+    final currentIndex = stableItems.indexWhere(
+      (item) => keyOf(item) == currentActiveKey,
+    );
+    if (currentIndex < 0) {
+      return incomingQueue;
+    }
+
+    return [
+      ...stableItems.take(currentIndex + 1),
+      ...newcomers,
+      ...stableItems.skip(currentIndex + 1),
+    ];
+  }
+
   Future<void> setQueue(
     List<MusicTaskHistoryItem> items, {
     int startIndex = 0,
@@ -198,7 +244,13 @@ class GlobalMusicPlayer {
     // Keep currentIndex aligned to the active URL so auto-next doesn't replay the same track.
     if (preservePlayback && playing && queue.isNotEmpty && withUrl.isNotEmpty) {
       final currentActive = activeUrl;
-      queue = withUrl;
+      final reorderedQueue = reorderForSeamlessRefill<MusicTaskHistoryItem>(
+        existingQueue: queue,
+        incomingQueue: withUrl,
+        currentActiveKey: currentActive,
+        keyOf: (item) => playbackUrlForItem(item),
+      );
+      queue = reorderedQueue;
       if (currentActive != null && currentActive.isNotEmpty) {
         final alignedIndex = queue.indexWhere(
           (item) => playbackUrlForItem(item) == currentActive,
