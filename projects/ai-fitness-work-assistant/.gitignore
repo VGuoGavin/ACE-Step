@@ -35,3 +35,10 @@ mobile_app/ios/Flutter/ephemeral/
 
 # Docker
 *.pid
+
+# Local runtime artifacts
+backend/.cache/
+backend/.hermes/
+backend/.matplotlib/
+backend/evaluation_reports.jsonl
+backups/

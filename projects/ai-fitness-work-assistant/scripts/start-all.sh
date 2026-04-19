@@ -2,12 +2,25 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-ACE_STEP_DIR=${ACE_STEP_DIR:-"$HOME/projects/ace-step"}
+ACE_STEP_DIR=${ACE_STEP_DIR:-""}
 PYTORCH_ENV="PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.0 PYTORCH_MPS_LOW_WATERMARK_RATIO=0.0"
 
-if [[ ! -d "$ACE_STEP_DIR" ]]; then
-  echo "ERROR: ACE-Step directory not found at $ACE_STEP_DIR" >&2
-  echo "Set ACE_STEP_DIR or clone https://github.com/ace-step/ACE-Step-1.5.git there." >&2
+if [[ -z "$ACE_STEP_DIR" ]]; then
+  for CANDIDATE in \
+    "$HOME/.openclaw/workspace/ace-step" \
+    "$HOME/projects/ace-step" \
+    "$HOME/ace-step"; do
+    if [[ -d "$CANDIDATE" ]]; then
+      ACE_STEP_DIR="$CANDIDATE"
+      break
+    fi
+  done
+fi
+
+if [[ -z "$ACE_STEP_DIR" || ! -d "$ACE_STEP_DIR" ]]; then
+  echo "ERROR: ACE-Step directory not found." >&2
+  echo "Tried: ~/.openclaw/workspace/ace-step, ~/projects/ace-step, ~/ace-step" >&2
+  echo "Set ACE_STEP_DIR manually or clone https://github.com/ace-step/ACE-Step-1.5.git." >&2
   exit 1
 fi
 
